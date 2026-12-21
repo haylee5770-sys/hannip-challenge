@@ -19,7 +19,7 @@ import { askConfirm } from "@/lib/askConfirm";
 import BragSheet from "@/components/BragSheet";
 import NoticePopup from "@/components/NoticePopup";
 import SalePopup from "@/components/SalePopup";
-import InstallButton from "./InstallButton";
+import InstallButton, { isStandalone } from "./InstallButton";
 
 // 2026-11-22 방장 지정 순서 · 묶음: act 활동 / buy 구매·신청(연두) / me 꾸미기·프로필(베이지) / 관리(방장만, 하늘색)
 const NAV_ITEMS = [
@@ -451,7 +451,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </div>
 
               {/* 2026-12-21 해이: 처음 들어올 때만 나오던 '바탕화면에 설치하기'를 나갔다 온 사람도 다시 할 수 있게. 이미 앱으로 열었으면 안 보임 */}
-              <div className="mt-2.5"><InstallButton /></div>
+              <div className="mt-2.5">{isStandalone() ? <p className="text-center text-xs text-muted-foreground py-2">✅ 바탕화면 앱으로 쓰는 중 · 아이콘을 지웠다면 인터넷 창(크롬·사파리)에서 열어 이 자리의 설치 버튼을 누르세요</p> : <InstallButton />}</div>
 
               {isAdmin && (
                 <Link href="/admin">
