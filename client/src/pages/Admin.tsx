@@ -281,6 +281,13 @@ function MembersAdmin() {
               <div className="text-base font-semibold truncate">{u.name ?? "이름 없음"} {(u as any).realName ? <span className="text-xs text-muted-foreground font-normal">({(u as any).realName})</span> : null}</div>
               <div className="text-xs text-muted-foreground truncate allow-select">{(u as any).loginMethod === "kakao" ? "카카오" : "구글"}: {u.email ?? "–"}</div>
               {(u as any).phone && <div className="text-xs text-muted-foreground">{(u as any).phone}</div>}
+              {u.status === "pending" && (() => {
+                // 2026-12-21 해이: 폰 바꿔서 다른 구글로 들어온 크루 → 같은 전화번호·실명의 예전 계정이 있으면 바로 알려 준다
+                const d = (x: any) => String(x ?? "").replace(/\D/g, ""), n = (x: any) => String(x ?? "").replace(/\s+/g, "");
+                const old = rows.find(o => o.id !== u.id && o.role !== "admin" && o.status === "approved" &&
+                  ((d((o as any).phone).length >= 10 && d((o as any).phone) === d((u as any).phone)) || (n((o as any).realName) && n((o as any).realName) === n((u as any).realName))));
+                return old ? <div className="mt-1.5 inline-block rounded-lg bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">📱 폰 바꾼 분 같아요 · 예전 계정 {old.name ?? ""} ({old.email ?? ""}) → 아래 '예전 계정 이어주기'</div> : null;
+              })()}
               {extras.data?.[u.id]?.contactEmail && <div className="text-xs text-muted-foreground">✉️ {extras.data[u.id].contactEmail}</div>}
               {extras.data?.[u.id]?.address && <div className="text-xs text-muted-foreground leading-relaxed">🏠 {extras.data[u.id].address}</div>}
               {buys.data && (() => {
