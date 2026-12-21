@@ -37,6 +37,8 @@ button,a.b{display:block;width:100%;box-sizing:border-box;margin-top:14px;height
 </div>
 <script>
 var URL_ = "https://claude.ai/artifact/E5J8ND8t6frrkmdDzbbJN6";
+// 카톡 안에서 열면 바탕화면 깔기가 안 돼서 → 기본 브라우저(사파리·크롬)로 자동으로 다시 열기
+if (/KAKAOTALK/i.test(navigator.userAgent)) location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
 var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true || /[?&]app=1/.test(location.search);
 if (standalone) location.replace(URL_);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});
