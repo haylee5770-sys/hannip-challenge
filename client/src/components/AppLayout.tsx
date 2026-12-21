@@ -451,7 +451,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </div>
 
               {/* 2026-12-21 해이: 처음 들어올 때만 나오던 '바탕화면에 설치하기'를 나갔다 온 사람도 다시 할 수 있게. 이미 앱으로 열었으면 안 보임 */}
-              <div className="mt-2.5">{isStandalone() ? <p className="text-center text-xs text-muted-foreground py-2">✅ 바탕화면 앱으로 쓰는 중 · 아이콘을 지웠다면 인터넷 창(크롬·사파리)에서 열어 이 자리의 설치 버튼을 누르세요</p> : <InstallButton />}</div>
+              <div className="mt-2.5">{isStandalone()
+                ? <button type="button" onClick={() => alert("✅ 이미 바탕화면에 깔려 있어요!\n지금 바탕화면 앱으로 보고 계세요.")} className="w-full h-12 rounded-2xl border border-primary/60 text-primary font-bold active:scale-[0.98] transition">📲 바탕화면에 설치하기</button>
+                : <InstallButton />}</div>
 
               {isAdmin && (
                 <Link href="/admin">
