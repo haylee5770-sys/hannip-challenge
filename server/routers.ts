@@ -797,6 +797,34 @@ const adminRouter = router({
       sqlTag`UPDATE roster SET usedByUserId=NULL WHERE usedByUserId=${input.userId}`]) { try { await conn.execute(q); } catch { /* */ } }
     return { ok: true };
   }),
+  /** 계정 이어주기 (2026-12-21 해이: 폰을 바꿔서 새로 로그인한 크루 → 예전 계정 기록을 그대로 이어서 쓰게)
+   *  새 로그인(newUserId)의 열쇠(openId·이메일·로그인 방법)를 예전 계정(oldUserId)으로 옮기고, 비어 있는 새 계정은 지운다.
+   *  예전 계정의 사진·몸 정보·식단·시즌 기록·명단 자리는 그대로 남는다 */
+  linkAccount: adminProcedure.input(z.object({ newUserId: z.number(), oldUserId: z.number() })).mutation(async ({ input }) => {
+    const conn = await db.getDb(); if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB에 연결이 안 돼요" });
+    if (input.newUserId === input.oldUserId) throw new TRPCError({ code: "BAD_REQUEST", message: "같은 계정이에요" });
+    const all = await db.listAllUsers();
+    const nu = all.find(x => x.id === input.newUserId), ou = all.find(x => x.id === input.oldUserId);
+    if (!nu || !ou) throw new TRPCError({ code: "NOT_FOUND", message: "계정을 찾을 수 없어요" });
+    if (nu.role === "admin" || ou.role === "admin") throw new TRPCError({ code: "BAD_REQUEST", message: "방장 계정은 이을 수 없어요" });
+    // 1) 새 계정 열쇠를 잠깐 비켜 놓고 (openId는 겹치면 안 됨)
+    await conn.execute(sqlTag`UPDATE users SET openId=${"linked-" + nu.id + "-" + Date.now()} WHERE id=${nu.id}`);
+    try {
+      // 2) 예전 계정에 새 로그인 열쇠를 꽂는다
+      await conn.execute(sqlTag`UPDATE users SET openId=${nu.openId}, email=${nu.email ?? ou.email ?? null}, loginMethod=${nu.loginMethod ?? ou.loginMethod ?? null}, lastSignedIn=NOW() WHERE id=${ou.id}`);
+    } catch (e) {
+      await conn.execute(sqlTag`UPDATE users SET openId=${nu.openId} WHERE id=${nu.id}`);
+      throw e;
+    }
+    // 3) 새 계정에 잠깐 생긴 기록·명단 연결을 치우고 지운다
+    const tables = ["weights", "goals", "meals", "mealPhotos", "exercises", "exerciseDetails", "reactions", "comments", "seasonParticipants", "seasonPhotos",
+      "seasonReports", "sleeps", "waters", "waistRecords", "seasonTokens", "bodyProfiles", "dailyConditions", "dailyLines", "happyNotes", "itgeNotes",
+      "seasonEntries", "feedbacks", "giftRequests", "adminNotes"];
+    for (const t of tables) { try { await conn.execute(sqlTag`DELETE FROM ${sqlTag.raw(t)} WHERE userId = ${nu.id}`); } catch { /* 표·칸이 없으면 건너뜀 */ } }
+    await conn.execute(sqlTag`UPDATE roster SET usedByUserId=NULL WHERE usedByUserId=${nu.id}`).catch(() => {});
+    await conn.execute(sqlTag`DELETE FROM users WHERE id=${nu.id}`);
+    return { ok: true, name: ou.name };
+  }),
   resetSignup: adminProcedure.input(z.object({ userId: z.number() })).mutation(async ({ input }) => {
     const conn = await db.getDb(); if (conn) {
       await conn.execute(sqlTag`UPDATE users SET status='pending', onboardingDone=false WHERE id=${input.userId}`);

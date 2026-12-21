@@ -260,6 +260,10 @@ function MembersAdmin() {
   const buys = trpc.admin.purchaseSummary.useQuery(undefined, { staleTime: 60_000 });
   const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
   const fullReset = trpc.admin.fullReset.useMutation({ onSuccess: () => { utils.admin.listUsers.invalidate(); toast.success("완전히 처음 상태가 됐어요. 그 계정으로 들어가면 가입 첫 화면부터 나와요"); }, onError: e => toast.error(e.message) });
+  // 2026-12-21 해이: 폰 바꾼 크루의 새 로그인을 예전 계정에 이어 준다
+  const [linkFor, setLinkFor] = useState<number | null>(null);
+  const [linkTo, setLinkTo] = useState<number | null>(null);
+  const linkAccount = trpc.admin.linkAccount.useMutation({ onSuccess: r => { setLinkFor(null); utils.admin.listUsers.invalidate(); toast.success(`이어졌어요. 이제 새 폰에서 들어가면 ${r.name ?? "예전 계정"} 기록 그대로 나와요`); }, onError: e => toast.error(e.message) });
   const resetSignup = trpc.admin.resetSignup.useMutation({ onSuccess: () => { utils.admin.listUsers.invalidate(); toast.success("이제 그 계정으로 들어가면 가입 화면부터 다시 나와요"); } });
   if (list.isLoading) return <div className="py-12 flex justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div>;
 
@@ -275,7 +279,7 @@ function MembersAdmin() {
           <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <div className="text-base font-semibold truncate">{u.name ?? "이름 없음"} {(u as any).realName ? <span className="text-xs text-muted-foreground font-normal">({(u as any).realName})</span> : null}</div>
-              <div className="text-xs text-muted-foreground truncate allow-select">구글: {u.email}</div>
+              <div className="text-xs text-muted-foreground truncate allow-select">{(u as any).loginMethod === "kakao" ? "카카오" : "구글"}: {u.email ?? "–"}</div>
               {(u as any).phone && <div className="text-xs text-muted-foreground">{(u as any).phone}</div>}
               {extras.data?.[u.id]?.contactEmail && <div className="text-xs text-muted-foreground">✉️ {extras.data[u.id].contactEmail}</div>}
               {extras.data?.[u.id]?.address && <div className="text-xs text-muted-foreground leading-relaxed">🏠 {extras.data[u.id].address}</div>}
@@ -312,6 +316,17 @@ function MembersAdmin() {
                 </Button>
               </>
             )}
+            {u.role !== "admin" && (
+              <Button size="sm" variant="outline" className="rounded-xl border-primary/60 text-primary" onClick={() => {
+                if (linkFor === u.id) { setLinkFor(null); return; }
+                // 같은 전화번호(숫자만) → 같은 실명 순서로 예전 계정을 먼저 골라 둔다
+                const d = (x: any) => String(x ?? "").replace(/\D/g, ""), n = (x: any) => String(x ?? "").replace(/\s+/g, "");
+                const others = rows.filter(o => o.id !== u.id && o.role !== "admin");
+                const hit = others.find(o => d((o as any).phone).length >= 10 && d((o as any).phone) === d((u as any).phone))
+                  ?? others.find(o => n((o as any).realName) && n((o as any).realName) === n((u as any).realName));
+                setLinkTo(hit?.id ?? null); setLinkFor(u.id);
+              }}>📱 예전 계정 이어주기</Button>
+            )}
             {u.status === "rejected" && (
               <Button size="sm" variant="outline" className="rounded-xl" onClick={() => setStatus.mutate({ userId: u.id, status: "approved" })}>다시 수락</Button>
             )}
@@ -331,6 +346,25 @@ function MembersAdmin() {
               </Button>
             )}
           </div>
+          {linkFor === u.id && (
+            <div className="mt-3 rounded-xl border border-primary/40 p-3 space-y-2">
+              <p className="text-xs leading-relaxed">폰을 바꿔서 새로 로그인한 계정이면, 예전 계정을 고르세요.<br />이 로그인으로 <b>예전 계정 기록 그대로</b> 들어가고, 지금 이 새 계정은 없어져요.</p>
+              <select className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={linkTo ?? ""} onChange={e => setLinkTo(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">예전 계정 고르기</option>
+                {rows.filter(o => o.id !== u.id && o.role !== "admin").map(o => (
+                  <option key={o.id} value={o.id}>{o.name ?? "이름 없음"}{(o as any).realName ? ` (${(o as any).realName})` : ""} · {(o as any).loginMethod === "kakao" ? "카카오" : "구글"} {o.email ?? ""}</option>
+                ))}
+              </select>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="outline" className="rounded-xl" onClick={() => setLinkFor(null)}>닫기</Button>
+                <Button size="sm" className="rounded-xl glass-btn" disabled={!linkTo || linkAccount.isPending} onClick={async () => {
+                  const old = rows.find(o => o.id === linkTo);
+                  if (linkTo && await askConfirm(`새 로그인(${u.email ?? u.name ?? "이 계정"})을 예전 계정 ${old?.name ?? ""}에 이을까요?\n예전 기록은 그대로 남고, 새로 만들어진 빈 계정은 지워져요.`, "이어주기"))
+                    linkAccount.mutate({ newUserId: u.id, oldUserId: linkTo });
+                }}>{linkAccount.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "이어주기"}</Button>
+              </div>
+            </div>
+          )}
         </div>
       ))}
     </div>
