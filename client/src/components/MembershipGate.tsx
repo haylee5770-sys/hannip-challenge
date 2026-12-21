@@ -104,7 +104,7 @@ export default function MembershipGate({ children }: { children: React.ReactNode
     setAuthLoading(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: window.location.origin, queryParams: { prompt: "select_account" } }, // 2026-12-21: 폰에 구글 계정이 여러 개면 고르게 (엉뚱한 계정으로 새로 가입되는 일 막기)
     });
     if (error) setAuthError(toKoreanError(error.message));
     setAuthLoading(false);
@@ -176,6 +176,15 @@ export default function MembershipGate({ children }: { children: React.ReactNode
           <h1 className="text-2xl font-bold leading-snug">가입 신청이 접수됐어요</h1>
           <p className="text-sm text-muted-foreground leading-relaxed">1차 신청자 명단에 없어 자동으로 가입되지 않았어요.<br />운영자 승인 후 입장할 수 있어요. 조금만 기다려 주세요!</p>
           <Button variant="outline" className="rounded-2xl" onClick={() => location.reload()}>새로고침</Button>
+          {/* 2026-12-21 해이: 폰 바꾸고 다른 구글로 들어온 크루가 이 화면에 갇혀 로그아웃을 못 했음 → 예전 구글로 다시 들어갈 수 있게 */}
+          <div className="pt-4 space-y-2">
+            <p className="text-xs text-muted-foreground leading-relaxed">원래 쓰던 회원인데 폰을 바꾸셨나요?<br />예전에 쓰던 구글 계정으로 다시 들어오면 기록이 그대로 있어요.</p>
+            <Button variant="ghost" className="rounded-2xl text-sm underline" onClick={async () => {
+              await supabase.auth.signOut().catch(() => {});
+              try { localStorage.clear(); sessionStorage.clear(); } catch { /* */ }
+              location.href = "/";
+            }}>다른 구글 계정으로 들어가기</Button>
+          </div>
         </div>
       </div>
     );
