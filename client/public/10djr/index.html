@@ -32,7 +32,7 @@ button,a.b{display:block;width:100%;box-sizing:border-box;margin-top:14px;height
   <p>폰 바탕화면에 10djr 아이콘을 깔아요.<br>아이콘을 누르면 작업실이 바로 열려요.</p>
   <button class="p" id="ins">📲 바탕화면에 깔기</button>
   <div class="g" id="ios">아이폰은 이렇게 해요<br>1. 이 페이지를 <b>사파리</b>로 열기<br>2. 아래 가운데 <b>공유(□↑)</b> 누르기<br>3. <b>홈 화면에 추가</b> → 추가</div>
-  <div class="g" id="and">안드로이드는 이렇게 해요<br>1. 이 페이지를 <b>크롬</b>으로 열기<br>2. 오른쪽 위 <b>⋮</b> 누르기<br>3. <b>홈 화면에 추가</b>(또는 앱 설치) → 설치</div>
+  <div class="g" id="and">안드로이드(크롬)는 이렇게 해요<br>1. 오른쪽 위 <b>⋮</b> 누르기<br>2. <b>홈 화면에 추가</b>(또는 <b>앱 설치</b>) 누르기<br>3. <b>설치</b> 누르기<br><br>예전 10djr 아이콘이 있으면 먼저 꾹 눌러 지워 주세요. 안 지우면 메뉴에 "설치"가 안 떠요.</div>
   <a class="b s" href="https://claude.ai/artifact/E5J8ND8t6frrkmdDzbbJN6">작업실 바로 열기</a>
 </div>
 <script>
@@ -45,10 +45,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 var deferred = null;
 addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferred = e; });
 var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+var sam = /SamsungBrowser/i.test(navigator.userAgent);
+if (sam) document.getElementById("and").innerHTML = "삼성 인터넷은 이렇게 해요<br>1. 아래 오른쪽 <b>≡</b> 누르기<br>2. <b>+ 페이지 추가</b> → <b>홈 화면</b><br>3. <b>추가</b> 누르기<br><br>예전 10djr 아이콘이 있으면 먼저 꾹 눌러 지워 주세요.";
 document.getElementById("ins").onclick = function () {
-  if (deferred) { deferred.prompt(); deferred = null; return; }
-  document.getElementById(ios ? "ios" : "and").style.display = "block";
+  var btn = this, g = document.getElementById(ios ? "ios" : "and");
+  g.style.display = "block"; g.scrollIntoView({behavior: "smooth", block: "center"});
+  if (deferred) {
+    var d = deferred; deferred = null;
+    try { d.prompt(); d.userChoice.then(function (r) { btn.textContent = r.outcome === "accepted" ? "✅ 깔렸어요! 바탕화면을 보세요" : "📲 바탕화면에 깔기"; }).catch(function(){}); } catch (e) {}
+  } else { btn.textContent = "👇 아래 순서대로 눌러 주세요"; }
 };
+addEventListener("appinstalled", function () { document.getElementById("ins").textContent = "✅ 깔렸어요! 바탕화면을 보세요"; });
 </script>
 </body>
 </html>
