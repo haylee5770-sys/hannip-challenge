@@ -211,18 +211,24 @@ export async function entryCounts(seasonId: number) {
   return { detox: m.detox ?? 0, routine: m.routine ?? 0 };
 }
 
-/** 시즌별 체중: 시즌 시작 때 한 번 + 끝나기 전 마지막 3일에 한 번 */
+/**
+ * 시즌별 체중: 시즌 시작 때 한 번 + 끝나기 전 마지막 3일에 한 번 빨간 띠로 알림
+ * 2026-12-23 해이: 몸무게를 넣었는데 띠가 남음 → 마지막 일주일 안에 잰 기록이면 '마지막 몸무게'로 인정.
+ *                  시작 띠도 시즌 시작 일주일이 지나면 안 뜸 (끝 띠는 시즌이 끝나는 날까지만)
+ */
+export function weighNeed(s: { startDate: string; planEnd: string | null }, today: string, lastWeighed: string | null): null | "start" | "end" {
+  const last = lastWeighed && lastWeighed >= s.startDate ? lastWeighed : null; // 이번 시즌에 마지막으로 잰 날
+  if (s.planEnd && today >= addDays(s.planEnd, -2)) {
+    if (today > s.planEnd) return null;
+    return last && last >= addDays(s.planEnd, -6) ? null : "end";
+  }
+  return !last && today <= addDays(s.startDate, 6) ? "start" : null;
+}
 export async function weighStatus(userId: number) {
   const s = await activeSeasonInfo();
   if (!s) return { need: null as null | "start" | "end" };
-  const today = kstToday();
-  const hasStart = Number((await q(sql`SELECT COUNT(*) c FROM weights WHERE userId=${userId} AND recordedDate >= ${s.startDate}`))[0]?.c ?? 0) > 0;
-  if (!hasStart) return { need: "start" as const };
-  if (s.planEnd && today >= addDays(s.planEnd, -2) && today <= s.planEnd) {
-    const hasEnd = Number((await q(sql`SELECT COUNT(*) c FROM weights WHERE userId=${userId} AND recordedDate >= ${addDays(s.planEnd, -2)}`))[0]?.c ?? 0) > 0;
-    if (!hasEnd) return { need: "end" as const };
-  }
-  return { need: null };
+  const last = (await q(sql`SELECT DATE_FORMAT(MAX(recordedDate),'%Y-%m-%d') d FROM weights WHERE userId=${userId}`))[0]?.d ?? null;
+  return { need: weighNeed(s, kstToday(), last) };
 }
 
 /* ---------- MVP (방장이 뽑음) ---------- */

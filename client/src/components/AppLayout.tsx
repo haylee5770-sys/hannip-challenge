@@ -116,9 +116,9 @@ function WaitLock({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-/** 시즌별 몸무게 (2026-11-22): 시즌 시작 때 한 번 + 끝나기 전 마지막 3일에 한 번. 기록하면 사라짐 */
+/** 시즌별 몸무게 (2026-11-22): 시즌 시작 때 한 번 + 끝나기 전 마지막 3일에 한 번. 기록하면 사라지고, 안 해도 일주일 안에 저절로 사라짐 (2026-12-23) */
 function WeighInBanner() {
-  const q = trpc.rounds.weighStatus.useQuery(undefined, { staleTime: 10 * 60_000, retry: false });
+  const q = trpc.rounds.weighStatus.useQuery(undefined, { staleTime: 30_000, retry: false, refetchOnWindowFocus: true });
   const lock = trpc.rounds.waitLock.useQuery(undefined, { staleTime: 60_000 });
   if (!q.data?.need || lock.data?.locked) return null; // 새 시즌 대기 중에는 빨간 띠를 안 보여 줌
   return (
