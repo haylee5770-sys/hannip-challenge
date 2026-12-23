@@ -23,9 +23,26 @@ h1{font-size:22px;margin:18px 0 6px}p{color:#a3a6a9;font-size:14px;line-height:1
 button,a.b{display:block;width:100%;box-sizing:border-box;margin-top:14px;height:52px;border-radius:16px;border:0;font-size:16px;font-weight:800;text-decoration:none;line-height:52px}
 .p{background:#a084fa;color:#fff}.s{background:#3b3e43;color:#ececea}
 .g{margin-top:18px;text-align:left;background:#34373b;border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.7;display:none}
+/* 2026-12-23 해이: 아이콘으로 열면 설치 글씨 대신 슈퍼한입처럼 큰 아이콘 시작 화면 */
+#go{display:none}
+.app .w{display:none}
+.app body{background:#2b2b36}
+.app #go{position:fixed;inset:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(90vmax 60vmax at 15% 0,rgba(138,84,214,.34),transparent 70%),radial-gradient(80vmax 60vmax at 105% 38%,rgba(120,90,210,.28),transparent 70%),radial-gradient(80vmax 50vmax at 60% 108%,rgba(58,120,220,.26),transparent 70%),#2b2b36}
+#go img{width:min(61vw,300px);height:auto;aspect-ratio:1;border-radius:0;box-shadow:none;filter:drop-shadow(0 24px 40px rgba(0,0,0,.42)) drop-shadow(0 0 46px rgba(150,100,240,.28));animation:pop .7s cubic-bezier(.2,.7,.2,1) both}
+@keyframes pop{from{opacity:.4;transform:scale(.92)}to{opacity:1;transform:none}}
+#go i{width:28px;height:28px;margin-top:44px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#cdbcff;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+#go a{position:absolute;bottom:12vh;padding:14px 26px;border-radius:99px;background:rgba(160,132,250,.28);color:#fff;font-size:16px;font-weight:700;text-decoration:none;opacity:0;pointer-events:none;transition:opacity .4s}
+#go a.on{opacity:1;pointer-events:auto}
+@media(prefers-reduced-motion:reduce){#go img{animation:none}}
 </style>
+<script>
+var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true || /[?&]app=1/.test(location.search);
+if (standalone) document.documentElement.className = "app";
+</script>
 </head>
 <body>
+<div id="go"><img src="icons/icon-v2-512.png" alt="10djr"><i></i><a href="https://claude.ai/artifact/E5J8ND8t6frrkmdDzbbJN6">작업실 열기</a></div>
 <div class="w">
   <img src="icons/icon-v2-512.png" alt="10djr">
   <h1>작업실 · 10djr</h1>
@@ -39,8 +56,11 @@ button,a.b{display:block;width:100%;box-sizing:border-box;margin-top:14px;height
 var URL_ = "https://claude.ai/artifact/E5J8ND8t6frrkmdDzbbJN6";
 // 카톡 안에서 열면 바탕화면 깔기가 안 돼서 → 기본 브라우저(사파리·크롬)로 자동으로 다시 열기
 if (/KAKAOTALK/i.test(navigator.userAgent)) location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
-var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true || /[?&]app=1/.test(location.search);
-if (standalone) location.replace(URL_);
+// 시작 화면이 그려진 다음에 작업실로 넘어간다. 돌아왔거나 안 넘어가면 버튼이 뜬다
+if (standalone) {
+  setTimeout(function () { location.replace(URL_); }, 700);
+  setTimeout(function () { document.querySelector("#go a").className = "on"; }, 5000);
+}
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});
 var deferred = null;
 addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferred = e; });
