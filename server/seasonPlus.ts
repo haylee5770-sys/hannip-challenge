@@ -211,12 +211,15 @@ export async function entryCounts(seasonId: number) {
   return { detox: m.detox ?? 0, routine: m.routine ?? 0 };
 }
 
+// 2026-12-23 해이: 2026 파이널 시즌은 몸무게 빨간 띠를 모두에게서 끔 (2027년에 끝나는 다음 시즌부터 다시 뜸)
+const WEIGH_BANNER_FROM = "2027-01-01";
 /**
  * 시즌별 체중: 시즌 시작 때 한 번 + 끝나기 전 마지막 3일에 한 번 빨간 띠로 알림
  * 2026-12-23 해이: 몸무게를 넣었는데 띠가 남음 → 마지막 일주일 안에 잰 기록이면 '마지막 몸무게'로 인정.
  *                  시작 띠도 시즌 시작 일주일이 지나면 안 뜸 (끝 띠는 시즌이 끝나는 날까지만)
  */
 export function weighNeed(s: { startDate: string; planEnd: string | null }, today: string, lastWeighed: string | null): null | "start" | "end" {
+  if (s.planEnd && s.planEnd < WEIGH_BANNER_FROM) return null;
   const last = lastWeighed && lastWeighed >= s.startDate ? lastWeighed : null; // 이번 시즌에 마지막으로 잰 날
   if (s.planEnd && today >= addDays(s.planEnd, -2)) {
     if (today > s.planEnd) return null;
