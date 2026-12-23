@@ -2,6 +2,8 @@
 import { sql } from "drizzle-orm";
 import * as db from "./db";
 import { invokeLLM } from "./_core/llm";
+import { certUntil, settleRule, weightChange } from "./settle";
+import { buildRanks, dayStats, longestStreak, type CrewStat } from "./ranks";
 
 export const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
@@ -119,7 +121,7 @@ export async function endRound() {
   const today = kstToday();
   const since = String(cur.startDate).slice(0, 10);
   await q(sql`UPDATE seasons SET endDate=${today}, totalDays=${Math.max(1, Math.round((Date.parse(today) - Date.parse(since)) / 86400000) + 1)}, status='ended' WHERE id=${cur.id}`);
-  const r = await rankAll(since, today, cur.id);
+  const r = await rankAll(since, certUntil({ startDate: since, name: cur.name }, today), cur.id);
   await q(sql`DELETE FROM roundAwards WHERE seasonId=${cur.id} AND kind <> 'mvp'`);
   for (const [kind, list] of [["itge", r.byItge], ["total", r.byTotal]] as const) {
     let i = 1;
@@ -142,7 +144,7 @@ export async function ceremony() {
   const cur = await activeRound();
   if (cur) {
     const since = String(cur.startDate).slice(0, 10);
-    const live = await rankAll(since, kstToday(), cur.id);
+    const live = await rankAll(since, certUntil({ startDate: since, name: cur.name }, kstToday()), cur.id);
     const planEnd = (await q(sql`SELECT DATE_FORMAT(planEnd,'%Y-%m-%d') p FROM seasons WHERE id=${cur.id}`).catch(() => []))[0]?.p ?? null;
     return { status: "live" as const, season: { id: cur.id, name: cur.name, startDate: since, endDate: planEnd as string | null }, ...live, mvp: [] as any[] };
   }
@@ -150,6 +152,84 @@ export async function ceremony() {
   if (!ended[0]) return { status: "none" as const, season: null, byItge: [], byTotal: [], mvp: [] as any[], participants: 0 };
   const a = await storedAwards(ended[0].id);
   return { status: "final" as const, season: { id: ended[0].id, name: ended[0].name, startDate: ended[0].s, endDate: ended[0].e }, ...a, participants: 0 };
+}
+
+/** 정해 둔 시각이 되면 저절로 결산 (2026-12-23 해이: 12/24 아침 9시) */
+let settling = false;
+export async function runDueSettle(now = Date.now()) {
+  if (settling) return;
+  settling = true;
+  try {
+    const cur = await activeRound();
+    const rule = cur && settleRule({ startDate: String(cur.startDate), name: cur.name });
+    if (!rule || now < rule.settleAt) return;
+    await endRound();
+    console.log("[season settle]", cur!.name, "결산 완료");
+  } catch (e: any) { console.error("[season settle] failed", e?.message ?? e); }
+  finally { settling = false; }
+}
+export function startSettleTimer() {
+  void runDueSettle();
+  setInterval(() => void runDueSettle(), 20_000);
+}
+
+/** 모두의 결과 (2026-12-23 해이): 상 받은 사람만이 아니라 모든 크루의 노력을 한눈에. 체중은 변화만 보내고 실제 몸무게는 보내지 않는다 */
+export async function allResults(isAdmin: boolean) {
+  const cur = await activeRound();
+  if (cur && !isAdmin) return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
+  const s = cur ? { id: cur.id, name: cur.name, since: String(cur.startDate).slice(0, 10), lastDay: kstToday() }
+    : (await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') since, DATE_FORMAT(endDate,'%Y-%m-%d') lastDay FROM seasons WHERE status='ended' ORDER BY endDate DESC, id DESC LIMIT 1`))[0];
+  if (!s || s.since < "2026-11-24") return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
+  const rule = settleRule({ startDate: s.since, name: s.name });
+  const until = certUntil({ startDate: s.since, name: s.name }, s.lastDay);
+  const weighEnd = rule?.weighEnd ?? s.lastDay;
+  type Day = { n: number; x: number };
+  const byDay = async (table: string, sum = "0", extra = "") => {
+    const r = await q(sql`SELECT userId, DATE_FORMAT(recordedDate,'%Y-%m-%d') d, COUNT(*) c, SUM(${sql.raw(sum)}) x FROM ${sql.raw(table)}
+      WHERE bragged=1 AND recordedDate BETWEEN ${s.since} AND ${until} ${sql.raw(extra)} GROUP BY userId, recordedDate`);
+    const m = new Map<number, Map<string, Day>>();
+    for (const v of r) { const id = Number(v.userId); if (!m.has(id)) m.set(id, new Map()); m.get(id)!.set(v.d, { n: Number(v.c), x: Number(v.x ?? 0) }); }
+    return m;
+  };
+  // 한국 시각으로 몇 시에 올렸는지 (재밌는 상에만 쓰니 실패해도 결과 화면은 그대로 뜬다)
+  const hours = (table: string, from: number, to: number) => q(sql`SELECT userId, COUNT(*) c FROM ${sql.raw(table)}
+      WHERE bragged=1 AND recordedDate BETWEEN ${s.since} AND ${until} AND FLOOR(MOD(UNIX_TIMESTAMP(createdAt) + 32400, 86400) / 3600) >= ${from}
+      AND FLOOR(MOD(UNIX_TIMESTAMP(createdAt) + 32400, 86400) / 3600) < ${to} GROUP BY userId`).catch(() => [] as any[]);
+  const [meal, smoothie, water, exercise, wake, itge, sleepRows, ws, users, dawnRows, nightRows] = await Promise.all([
+    byDay("meals", "0", "AND category <> 'smoothie'"), byDay("meals", "0", "AND category = 'smoothie'"), byDay("waters", "volumeMl"), byDay("exercises", "durationMin"), byDay("sleeps"), byDay("itgeNotes"),
+    q(sql`SELECT userId, COUNT(*) c, AVG(wakeHour * 60 + wakeMinute) w, AVG(durationMinutes) m FROM sleeps WHERE bragged=1 AND recordedDate BETWEEN ${s.since} AND ${until} GROUP BY userId`),
+    q(sql`SELECT userId, DATE_FORMAT(recordedDate,'%Y-%m-%d') d, weightKg FROM weights WHERE recordedDate BETWEEN ${addDays(s.since, -14)} AND ${weighEnd} ORDER BY recordedDate, id`),
+    db.listApprovedUsers(),
+    hours("waters", 4, 7), Promise.all([hours("meals", 22, 24), hours("waters", 22, 24), hours("exercises", 22, 24)]).then(r => r.flat()),
+  ]);
+  const wBy = new Map<number, Array<{ d: string; kg: number }>>();
+  for (const w of ws) { const id = Number(w.userId); wBy.set(id, [...(wBy.get(id) ?? []), { d: w.d, kg: Number(w.weightKg) }]); }
+  const sl = new Map(sleepRows.map(r => [Number(r.userId), r]));
+  const lastWeek = addDays(until, -6);
+  const stats: CrewStat[] = users.map(u => {
+    const days = (m: Map<number, Map<string, Day>>) => Array.from(m.get(u.id) ?? []);
+    const n = (m: Map<number, Map<string, Day>>) => days(m).reduce((a, [, v]) => a + v.n, 0);
+    const x = (m: Map<number, Map<string, Day>>) => days(m).reduce((a, [, v]) => a + v.x, 0);
+    const perDay = new Map<string, number>();
+    for (const m of [meal, smoothie, water, exercise, wake]) for (const [d, v] of days(m)) perDay.set(d, (perDay.get(d) ?? 0) + v.n);
+    const kinds = new Map<string, Set<string>>();
+    for (const [k, m] of [["eat", meal], ["eat", smoothie], ["water", water], ["move", exercise], ["wake", wake]] as const) for (const [d] of days(m)) kinds.set(d, (kinds.get(d) ?? new Set<string>()).add(k));
+    const hit = (rows: any[]) => rows.reduce((a, r) => a + (Number(r.userId) === u.id ? Number(r.c) : 0), 0);
+    const active = [...Array.from(perDay.keys()), ...days(itge).map(([d]) => d)];
+    const c = { itge: n(itge), wake: n(wake), meal: n(meal), smoothie: n(smoothie), water: n(water), exercise: n(exercise) };
+    const z = sl.get(u.id); const enough = Number(z?.c ?? 0) >= 5; // 평균은 5일 넘게 기록한 크루만
+    return {
+      userId: u.id, name: u.name ?? "멤버", ...c, total: c.wake + c.meal + c.smoothie + c.water + c.exercise,
+      waterMl: x(water), exerciseMin: x(exercise), days: new Set(active).size, streak: longestStreak(active),
+      bestDay: Math.max(0, ...Array.from(perDay.values())), sprint: Array.from(perDay).reduce((a, [d, v]) => a + (d >= lastWeek ? v : 0), 0),
+      wakeAvgMin: enough ? Number(z.w) : null, sleepAvgMin: enough ? Math.round(Number(z.m)) : null,
+      weight: weightChange(wBy.get(u.id) ?? [], s.since),
+      dawn: hit(dawnRows), night: hit(nightRows), ...dayStats(perDay, kinds, active, s.since, until),
+    };
+  }).filter(r => r.total + r.itge > 0).sort((a, b) => b.total - a.total || b.itge - a.itge || a.name.localeCompare(b.name));
+  const { boards, fun, best } = buildRanks(stats);
+  const rows = stats.map(r => ({ userId: r.userId, name: r.name, wake: r.wake, meal: r.meal, smoothie: r.smoothie, water: r.water, exercise: r.exercise, itge: r.itge, total: r.total, weight: r.weight, best: best[r.userId] ?? [] }));
+  return { open: true as const, preview: !!cur, season: { id: Number(s.id), name: String(s.name) }, rows, boards, fun };
 }
 
 export async function history() {

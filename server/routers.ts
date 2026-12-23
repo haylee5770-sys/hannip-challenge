@@ -18,6 +18,7 @@ import { analyzeInbodyImage } from "./inbody";
 import { analyzeMealImage } from "./mealVision";
 import { getDailyLines } from "./dailyLines";
 import * as rounds from "./rounds";
+import { certUntil } from "./settle";
 import * as wellness from "./wellness";
 import * as entryCode from "./entryCode";
 import * as roster from "./roster";
@@ -1673,6 +1674,7 @@ const roundsRouter = router({
     .mutation(async ({ ctx, input }) => rounds.startRound(ctx.user.id, input.type)),
   end: adminProcedure.mutation(async () => rounds.endRound()),
   ceremony: approvedProcedure.query(async () => rounds.ceremony()),
+  allResults: approvedProcedure.query(async ({ ctx }) => rounds.allResults(ctx.user.role === "admin")),
   history: approvedProcedure.query(async () => rounds.history()),
   updateAward: adminProcedure
     .input(z.object({ id: z.number(), name: z.string().max(128).optional(), count: z.number().int().min(0).optional() }))
@@ -1730,8 +1732,8 @@ const roundsRouter = router({
     if (s.status !== "active" && next && next.startDate <= until) {
       const d = new Date(next.startDate + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); until = d.toISOString().slice(0, 10);
     }
-    const counts = await rounds.itemCounts(ctx.user.id, since, until);
-    const w = await db.getDb().then(c => c ? c.execute(sqlTag`SELECT kg, DATE_FORMAT(recordedDate,'%Y-%m-%d') d FROM weights WHERE userId=${ctx.user.id} AND recordedDate BETWEEN ${since} AND ${until} ORDER BY recordedDate`) : null).catch(() => null);
+    const counts = await rounds.itemCounts(ctx.user.id, since, certUntil({ startDate: s.startDate, name: s.name }, until));
+    const w = await db.getDb().then(c => c ? c.execute(sqlTag`SELECT weightKg kg, DATE_FORMAT(recordedDate,'%Y-%m-%d') d FROM weights WHERE userId=${ctx.user.id} AND recordedDate BETWEEN ${since} AND ${until} ORDER BY recordedDate`) : null).catch(() => null);
     const ws = Array.isArray(w) && Array.isArray((w as any)[0]) ? (w as any)[0] : [];
     return { season: s, since, until, counts, weightStart: ws[0] ? Number(ws[0].kg) : null, weightEnd: ws.length > 1 ? Number(ws[ws.length - 1].kg) : null };
   }),

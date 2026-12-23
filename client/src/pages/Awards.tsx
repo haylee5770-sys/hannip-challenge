@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { shareAwardCard, shareToast } from "@/lib/shareCards";
 import { PAST_AWARDS } from "@/lib/pastAwards";
 import { ChevronDown } from "lucide-react";
+import AllResults from "@/components/AllResults";
 
 type W = { userId: number; name: string; count: number };
 const md = (d?: string | null) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : "");
@@ -174,6 +175,7 @@ export default function Awards() {
         ))}
       <p className="text-center text-[11px] text-muted-foreground leading-relaxed">슈퍼루틴 시즌 참여자만 받을 수 있어요 · 선물은 시즌마다 달라질 수 있어요. 방장 마음이에요 😊</p>
       </div>
+      <AllResults />
       <PastAwards />
     </div>
   );
