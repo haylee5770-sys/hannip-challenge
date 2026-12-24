@@ -204,8 +204,8 @@ export function startSettleTimer() {
 /** 모두의 결과 (2026-12-23 해이): 상 받은 사람만이 아니라 모든 크루의 노력을 한눈에. 체중은 변화만 보내고 실제 몸무게는 보내지 않는다 */
 // 2026-12-24 해이: "일단 보여주지 마, 나한테만 보여줘". 해이가 열라고 하면 true로 바꿔 올린다
 export const CREW_CAN_SEE_RESULTS = false;
-/** 방을 나가서 결과에 안 보이는 크루 (2026-12-24 해이). 계정과 기록은 지우지 않는다 */
-const LEFT_CREW: Record<string, string[]> = { "2026-11-24": ["김희선"] };
+/** 결과에 안 보이는 이름: 방을 나간 크루, 방장 (2026-12-24 해이). 계정과 기록은 지우지 않는다 */
+const HIDDEN_IN_RESULTS: Record<string, string[]> = { "2026-11-24": ["김희선", "방장해이"] };
 export async function allResults(isAdmin: boolean) {
   const cur = await activeRound();
   if ((cur || !CREW_CAN_SEE_RESULTS) && !isAdmin) return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
@@ -239,7 +239,7 @@ export async function allResults(isAdmin: boolean) {
   const final = await finalWeighers({ startDate: s.since, name: s.name });
   const sl = new Map(sleepRows.map(r => [Number(r.userId), r]));
   const lastWeek = addDays(until, -6);
-  const stats: CrewStat[] = users.filter(u => !(LEFT_CREW[s.since] ?? []).includes((u.name ?? "").trim())).map(u => {
+  const stats: CrewStat[] = users.filter(u => !(HIDDEN_IN_RESULTS[s.since] ?? []).includes((u.name ?? "").trim())).map(u => {
     const days = (m: Map<number, Map<string, Day>>) => Array.from(m.get(u.id) ?? []);
     const n = (m: Map<number, Map<string, Day>>) => days(m).reduce((a, [, v]) => a + v.n, 0);
     const x = (m: Map<number, Map<string, Day>>) => days(m).reduce((a, [, v]) => a + v.x, 0);
