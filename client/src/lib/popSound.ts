@@ -41,6 +41,11 @@ export function popManySound(count: number) {
     for (let i = 0; i < Math.min(count, 12); i++) { pong(c, at, wobble(), 0.32); at += 0.06 + Math.random() * 0.05; }
   } catch {}
 }
+/** 크루 이름이 한 명씩 통통통 나올 때: 이름 하나에 한 번 */
+export function popEachSound(count: number, gapMs: number, delayMs: number) {
+  const c = audio(); if (!c) return;
+  try { for (let i = 0; i < Math.min(count, 60); i++) pong(c, c.currentTime + (delayMs + i * gapMs) / 1000, 0.9 + (i % 5) * 0.09, 0.28); } catch {}
+}
 /** 마지막 큰 버블: 낮고 큰 뽕 + 반짝 */
 export function popLastSound() {
   const c = audio(); if (!c) return;

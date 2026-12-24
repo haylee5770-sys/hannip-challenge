@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { popLastSound, popManySound, popSound } from "@/lib/popSound";
+import { popEachSound, popLastSound, popManySound, popSound } from "@/lib/popSound";
 
 export type ResultRow = { userId: number; name: string; wake: number; meal: number; smoothie: number; water: number; exercise: number; itge: number; total: number; weight: number | null; best: string[] };
 export type Board = { key: string; icon: string; title: string; line?: string; top: Array<{ userId: number; name: string; rank: number; text: string }> };
@@ -40,26 +40,57 @@ function FunCard({ b, myId }: { b: Board; myId?: number }) {
   return (
     <div className={cn("rounded-2xl border px-4 py-3.5 text-center", mine ? "border-primary bg-primary/15" : "border-white/10 bg-white/[0.06]")}>
       <div className="text-sm font-bold text-primary">{b.icon} {b.title}</div>
-      <div className="mt-1 text-lg font-black leading-snug break-keep">{all ? "우리 모두" : b.top.map(t => t.name).join(", ")}</div>
+      <div className={cn("mt-1 font-black break-keep [text-wrap:balance]", all ? "text-sm leading-relaxed" : "text-lg leading-snug")}>{all ? b.top.map(t => t.name).sort((x, y) => x.localeCompare(y, "ko")).join(" · ") : b.top.map(t => t.name).join(", ")}</div>
       {!all && <div className="text-xs font-bold text-primary/90">{b.top[0].text}</div>}
       <p className="mt-1.5 text-[13px] leading-relaxed text-foreground/80 break-keep">{b.line}</p>
+      {WHY[b.key] && <p className="mt-1 text-[13px] font-bold leading-snug break-keep [text-wrap:balance]">{WHY[b.key]}</p>}
     </div>
   );
 }
 
-// 숫자 상이 무슨 뜻인지 한 줄 (2026-12-24 해이: 버블을 누르면 상의 뜻이 바로 보이게)
-const MEANING: Record<string, string> = {
-  itge: "작은 변화를 발견하고 나를 가장 많이 칭찬했어요", total: "모든 인증을 합쳐서 가장 많이 했어요", streak: "하루도 안 쉬고 가장 길게 이어 갔어요",
-  days: "기록을 남긴 날이 가장 많아요", sprint: "마지막 일주일에 인증을 가장 많이 했어요", bestDay: "하루에 인증을 가장 많이 해낸 날이 있어요",
-  wake: "기상 인증을 가장 많이 했어요", early: "평균 일어난 시각이 가장 빨라요", sleep: "평균 잠잔 시간이 가장 길어요",
-  meal: "식단 인증을 가장 많이 했어요", smoothie: "스무디 인증을 가장 많이 했어요", water: "물 인증을 가장 많이 했어요", waterMl: "마신 물을 모두 더하면 가장 많아요",
-  exercise: "운동 인증을 가장 많이 했어요", exerciseMin: "운동한 시간을 모두 더하면 가장 길어요", weight: "시즌 처음보다 체중이 가장 많이 줄었어요",
+// 무엇을 보고 뽑았는지 한 줄 (2026-12-24 해이: 감성 한마디 다음 줄에는 구체적인 기준이 꼭 있어야 한다). 뽑는 계산은 server/ranks.ts · rounds.ts
+const WHY: Record<string, string> = {
+  itge: "이게돼 한 줄을 가장 많이 쓴 크루예요", total: "기상·식단·스무디·물·운동 인증을 모두 합쳐 가장 많이 한 크루예요", streak: "하루도 안 빠지고 가장 오래 이어서 기록한 크루예요",
+  days: "기록을 남긴 날이 가장 많은 크루예요", sprint: "마지막 일주일 동안 인증을 가장 많이 한 크루예요", bestDay: "하루에 인증을 가장 많이 한 크루예요",
+  wake: "기상 인증을 가장 많이 한 크루예요", early: "평균 일어난 시각이 가장 이른 크루예요", sleep: "평균 잠잔 시간이 가장 긴 크루예요",
+  meal: "식단 인증을 가장 많이 한 크루예요", smoothie: "스무디 인증을 가장 많이 한 크루예요", water: "물 인증을 가장 많이 한 크루예요", waterMl: "마신 물의 양을 모두 더해 가장 많은 크루예요",
+  exercise: "운동 인증을 가장 많이 한 크루예요", exerciseMin: "운동한 시간을 모두 더해 가장 긴 크루예요", weight: "시즌 처음보다 체중이 가장 많이 줄어든 크루예요",
+  dawn: "새벽 4시~7시에 물 인증을 가장 많이 한 크루예요", night: "밤 10시 넘어서 식단·물·운동 인증을 가장 많이 한 크루예요",
+  comeback: "3일 넘게 쉬었다가 돌아와서 가장 여러 날 기록한 크루예요", growth: "첫 주보다 마지막 주에 인증이 가장 많이 늘어난 크루예요",
+  monday: "월요일에 인증을 가장 많이 한 크루예요", weekend: "토요일·일요일에 인증을 가장 많이 한 크루예요",
+  allround: "기상·먹기·물·운동 네 가지를 하루에 다 한 날이 가장 많은 크루예요", threeDays: "3일 연속 기록을 가장 여러 번 해낸 크루예요",
+  firstLast: "시즌 첫날과 마지막 날에 모두 기록한 크루예요", quiet: "다른 1등은 없지만, 그중 가장 여러 날 기록한 크루예요", together: "이번 시즌에 함께한 모든 크루가 받는 상이에요",
 };
+/** 함께라서 고마운 상 (2026-12-24 해이): 누르면 화면 가득 모든 크루 이름이 한 명씩 통통통 나오고, 이어서 마무리 인사. 넘기지 않아도 한 화면에 다 보인다 */
+const NAME_GAP = 90, NAME_DELAY = 350;
+function Finale({ names, onClose, onRanks }: { names: string[]; onClose: () => void; onRanks: () => void }) {
+  const after = NAME_DELAY + names.length * NAME_GAP + 250;
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="함께라서 고마운 상" className="fixed inset-0 z-[60] overflow-y-auto bg-background text-foreground">
+      <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col items-center justify-center gap-4 px-4 py-4 text-center">
+        <div className="bb-in text-base font-black text-primary">💚 함께라서 고마운 상</div>
+        <div className="flex flex-wrap justify-center gap-1.5">
+          {names.map((n, i) => <span key={n + i} className="bb-name rounded-full border border-primary/60 bg-primary/15 px-2.5 py-1 text-[13px] font-bold leading-tight" style={{ animationDelay: `${NAME_DELAY + i * NAME_GAP}ms` }}>{n}</span>)}
+        </div>
+        <div className="bb-msg space-y-2.5 break-keep" style={{ animationDelay: `${after}ms` }}>
+          <p className="text-xl font-black leading-snug">26년 파이널 시즌<br />열심히 해 주셔서<br /><span className="text-primary">정말 감사합니다</span></p>
+          <p className="text-base font-bold leading-snug">우리 27년에는<br />정말 달라진 삶을 한번 살아 봐요</p>
+          <p className="text-sm leading-relaxed text-foreground/85">가족들과 올해 마무리 잘 하시고<br />1월에 새 시즌에서 만나요 💚</p>
+        </div>
+        <div className="bb-msg flex w-full gap-2" style={{ animationDelay: `${after + 500}ms` }}>
+          <button type="button" onClick={onClose} className="h-11 flex-1 rounded-2xl border border-white/15 text-sm font-bold">닫기</button>
+          <button type="button" onClick={onRanks} className="glass-btn h-11 flex-[2] rounded-2xl text-sm font-black">모두의 순위표 보기</button>
+        </div>
+      </div>
+    </div>, document.body);
+}
+
 const HUES = [82, 268, 190, 330, 45, 150, 220, 12];
 /** 버블 시상식 (2026-12-23 해이): 상 이름만 동동 떠다니다가, 누르면 톡 터지며 1등이 나온다. 다 터뜨리면 정돈된 순위표로 */
 function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: () => void }) {
   const [popped, setPopped] = useState<string[]>([]);
   const [now, setNow] = useState<Board | null>(null);
+  const [finale, setFinale] = useState(false);
   const rest = list.filter(b => !popped.includes(b.key)).length;
   // 버블 자리를 벗어나면 가운데 동그라미는 숨긴다
   const box = useRef<HTMLDivElement>(null);
@@ -70,7 +101,7 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
     o.observe(box.current);
     return () => o.disconnect();
   }, []);
-  const pop = (b: Board) => { b === last ? popLastSound() : popSound(); setNow(b); setPopped(p => (p.includes(b.key) ? p : [...p, b.key])); navigator.vibrate?.(15); };
+  const pop = (b: Board) => { if (b === last) { popLastSound(); popEachSound(b.top.length, NAME_GAP, NAME_DELAY); setNow(null); setFinale(true); } else { popSound(); setNow(b); } setPopped(p => (p.includes(b.key) ? p : [...p, b.key])); navigator.vibrate?.(15); };
   const names = (b: Board) => (b.key === "together" ? "우리 모두" : b.top.filter(t => t.rank === 1).map(t => t.name).join(", "));
   const lastOpen = last && popped.includes(last.key);
   return (
@@ -84,6 +115,9 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
         .bb{isolation:isolate;background:radial-gradient(circle at 50% 50%,transparent 52%,rgba(255,255,255,.05) 74%,rgba(255,255,255,.16) 100%);box-shadow:inset 0 0 22px rgba(255,255,255,.13),inset -5px -9px 24px hsl(var(--h) 90% 72% / .2),0 10px 26px rgba(0,0,0,.16)}
         .bb::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;background:conic-gradient(from calc(var(--h) * 1deg),#ff9fd6,#ffd9a0,#d8ffb0,#9ff5ff,#a9b4ff,#e9a8ff,#ff9fd6);-webkit-mask:radial-gradient(circle,transparent 50%,rgba(0,0,0,.12) 60%,rgba(0,0,0,.5) 68%,rgba(0,0,0,.28) 71%);mask:radial-gradient(circle,transparent 50%,rgba(0,0,0,.12) 60%,rgba(0,0,0,.5) 68%,rgba(0,0,0,.28) 71%);filter:blur(1.2px)}
         .bb::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse 20% 9% at 29% 17%,rgba(255,255,255,.95),rgba(255,255,255,.35) 55%,transparent 100%),radial-gradient(circle 3px at 17% 31%,rgba(255,255,255,.85),transparent 100%),radial-gradient(ellipse 24% 7% at 68% 90%,rgba(255,255,255,.42),transparent 100%);transform:rotate(-14deg);pointer-events:none}
+        @keyframes bbName{0%{transform:translateY(18px) scale(.3);opacity:0}60%{transform:translateY(-5px) scale(1.14);opacity:1}100%{transform:none;opacity:1}}
+        @keyframes bbMsg{0%{transform:translateY(14px);opacity:0}100%{transform:none;opacity:1}}
+        .bb-name{animation:bbName .42s ease-out both}.bb-msg{animation:bbMsg .6s ease-out both}
         .bb-f{animation:bbFloat var(--t) ease-in-out var(--d) infinite}
         .bb-pop{animation:bbPop .32s ease-out forwards}.bb-dot{animation:bbDrop .45s ease-out forwards}.bb-in{animation:bbIn .35s ease-out both}
         @media (prefers-reduced-motion:reduce){.bb-f{animation:none}}
@@ -93,13 +127,30 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
       {now && near && createPortal(
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center" aria-live="polite">
           <button key={now.key} type="button" onClick={() => setNow(null)} aria-label="설명 닫기"
-            className="bb-in pointer-events-auto flex h-[280px] w-[280px] flex-col items-center justify-center gap-1 rounded-full border-2 border-primary bg-card px-8 text-center text-foreground shadow-2xl [text-wrap:balance]">
+            className="bb-in pointer-events-auto flex h-[310px] w-[310px] flex-col items-center justify-center gap-1 rounded-full border-2 border-primary bg-card px-8 text-center text-foreground shadow-2xl [text-wrap:balance]">
             <span className="text-3xl leading-none">{now.icon}</span>
             <span className="text-sm font-bold text-primary break-keep">{now.title}</span>
             <span className={cn("font-black leading-snug break-keep", names(now).length > 24 ? "text-[13px]" : names(now).length > 9 ? "text-lg" : "text-2xl")}>🥇 {names(now)}</span>
             {now.key !== "together" && <span className="text-sm font-bold text-primary">{now.top[0].text}</span>}
-            <span className="text-[13px] leading-snug text-foreground/85 break-keep">{now.line ?? MEANING[now.key]}</span>
-            <span className="mt-1 text-[11px] text-muted-foreground">{rest > 0 ? `${rest}개 남음 · 누르면 닫혀요` : last && !lastOpen ? "맨 아래에 마지막 버블이 있어요 👇" : "누르면 닫혀요"}</span>
+            {now.line && <span className="text-xs leading-snug text-foreground/75 break-keep">{now.line}</span>}
+            {WHY[now.key] && <span className="text-[13px] font-bold leading-snug break-keep">{WHY[now.key]}</span>}
+            <span className="mt-1 text-[11px] text-muted-foreground">{rest > 0 ? `${rest}개 남음 · 누르면 닫혀요` : last && !lastOpen ? "누르면 마지막 버블이 나와요" : "누르면 닫혀요"}</span>
+          </button>
+        </div>, document.body)}
+      {/* 마지막 버블은 숨기지 않고 늘 맨 위에. 다 터뜨리면 화면 가운데에도 한 번 더 떠오른다 */}
+      {last && (
+        <div className="flex flex-col items-center gap-1 pt-1">
+          <button type="button" onClick={() => pop(last)} aria-label={`${last.title} 버블 터뜨리기`} className="bb bb-f relative flex h-40 w-40 flex-col items-center justify-center gap-1 rounded-full" style={{ "--h": 82, "--dx": "5px", "--t": "4s", "--d": "0s" } as React.CSSProperties}>
+            <span className="text-4xl">{last.icon}</span><span className="px-4 text-base font-black leading-tight break-keep">{last.title}</span>
+          </button>
+          <p className="text-xs text-muted-foreground">마지막에 톡! 눌러 주세요</p>
+        </div>
+      )}
+      {finale && last && <Finale names={last.top.map(t => t.name).sort((a, b) => a.localeCompare(b, "ko"))} onClose={() => setFinale(false)} onRanks={() => { setFinale(false); onDone(); }} />}
+      {last && rest === 0 && !lastOpen && !now && near && createPortal(
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
+          <button type="button" onClick={() => pop(last)} className="bb-in pointer-events-auto flex h-[240px] w-[240px] flex-col items-center justify-center gap-2 rounded-full border-2 border-primary bg-card px-8 text-center text-foreground shadow-2xl">
+            <span className="text-5xl">{last.icon}</span><span className="text-lg font-black break-keep">{last.title}</span><span className="text-xs font-bold text-primary">마지막 버블이에요. 톡!</span>
           </button>
         </div>, document.body)}
       <div className="grid grid-cols-3 gap-x-2 gap-y-3 py-2">
@@ -128,14 +179,6 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
           );
         })}
       </div>
-      {rest === 0 && last && !lastOpen && (
-        <div className="bb-in flex flex-col items-center gap-3 py-4">
-          <p className="text-sm font-bold">마지막 버블이 하나 남았어요</p>
-          <button type="button" onClick={() => pop(last)} className="bb bb-f relative flex h-44 w-44 flex-col items-center justify-center gap-1 rounded-full" style={{ "--h": 82, "--dx": "5px", "--t": "4s", "--d": "0s" } as React.CSSProperties}>
-            <span className="text-5xl">{last.icon}</span><span className="text-base font-black break-keep">{last.title}</span>
-          </button>
-        </div>
-      )}
       {rest === 0 && (!last || lastOpen) ? (
         <button type="button" onClick={onDone} className="bb-in glass-btn h-12 w-full rounded-2xl text-base font-black">모두의 순위표 보기</button>
       ) : (
