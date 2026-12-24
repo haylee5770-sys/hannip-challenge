@@ -202,8 +202,8 @@ export function startSettleTimer() {
 }
 
 /** 모두의 결과 (2026-12-23 해이): 상 받은 사람만이 아니라 모든 크루의 노력을 한눈에. 체중은 변화만 보내고 실제 몸무게는 보내지 않는다 */
-// 2026-12-24 해이: "일단 보여주지 마, 나한테만 보여줘". 해이가 열라고 하면 true로 바꿔 올린다
-export const CREW_CAN_SEE_RESULTS = false;
+// 2026-12-24 해이: 처음엔 방장만 보다가, "응, 열어 줘"로 크루 모두에게 공개
+export const CREW_CAN_SEE_RESULTS = true;
 /** 결과에 안 보이는 이름: 방을 나간 크루, 방장 (2026-12-24 해이). 계정과 기록은 지우지 않는다 */
 const HIDDEN_IN_RESULTS: Record<string, string[]> = { "2026-11-24": ["김희선", "방장해이"] };
 /** seasonId를 주면 이미 끝난 그 시즌의 결과 (역대 수상자의 [전체 확인]) */
