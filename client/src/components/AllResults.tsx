@@ -125,9 +125,9 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
 
 export function ResultList({ rows, boards, fun, seasonId, myId, preview }: { rows: ResultRow[]; boards: Board[]; fun: Board[]; seasonId?: number; myId?: number; preview?: boolean }) {
   const sum = rows.reduce((a, r) => ({ total: a.total + r.total, itge: a.itge + r.itge }), { total: 0, itge: 0 });
-  const seenKey = `hannip_bubbles_${seasonId ?? 0}`;
-  const [done, setDone] = useState(() => { try { return localStorage.getItem(seenKey) === "1"; } catch { return false; } });
-  const finish = (v: boolean) => { try { v ? localStorage.setItem(seenKey, "1") : localStorage.removeItem(seenKey); } catch {} setDone(v); document.getElementById("all-results")?.scrollIntoView({ behavior: "smooth" }); };
+  // 2026-12-24 해이: 새로고침하면 버블이 사라져 보여서, 봤다고 기억하지 않고 들어올 때마다 버블부터 보여 준다
+  const [done, setDone] = useState(false);
+  const finish = (v: boolean) => { setDone(v); document.getElementById("all-results")?.scrollIntoView({ behavior: "smooth" }); };
   const last = fun.find(f => f.key === "together"), hearts = fun.filter(f => f !== last);
   // 숫자 상과 마음이 담긴 상을 번갈아 띄운다
   const mixed = boards.flatMap((b, i) => (hearts[i] ? [b, hearts[i]] : [b])).concat(hearts.slice(boards.length));
