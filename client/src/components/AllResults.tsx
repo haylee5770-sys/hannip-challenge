@@ -3,6 +3,7 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { popLastSound, popManySound, popSound } from "@/lib/popSound";
 
 export type ResultRow = { userId: number; name: string; wake: number; meal: number; smoothie: number; water: number; exercise: number; itge: number; total: number; weight: number | null; best: string[] };
 export type Board = { key: string; icon: string; title: string; line?: string; top: Array<{ userId: number; name: string; rank: number; text: string }> };
@@ -51,7 +52,7 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
   const [popped, setPopped] = useState<string[]>([]);
   const [now, setNow] = useState<Board | null>(null);
   const rest = list.filter(b => !popped.includes(b.key)).length;
-  const pop = (b: Board) => { setNow(b); setPopped(p => (p.includes(b.key) ? p : [...p, b.key])); navigator.vibrate?.(15); };
+  const pop = (b: Board) => { b === last ? popLastSound() : popSound(); setNow(b); setPopped(p => (p.includes(b.key) ? p : [...p, b.key])); navigator.vibrate?.(15); };
   const names = (b: Board) => (b.key === "together" ? "우리 모두" : b.top.filter(t => t.rank === 1).map(t => t.name).join(", "));
   const lastOpen = last && popped.includes(last.key);
   return (
@@ -116,7 +117,7 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
       {rest === 0 && (!last || lastOpen) ? (
         <button type="button" onClick={onDone} className="bb-in glass-btn h-12 w-full rounded-2xl text-base font-black">모두의 순위표 보기</button>
       ) : (
-        <button type="button" onClick={onDone} className="mx-auto block min-h-10 px-4 pt-3 text-xs text-muted-foreground underline underline-offset-4">한 번에 다 터뜨리기</button>
+        <button type="button" onClick={() => { popManySound(rest + (last && !lastOpen ? 1 : 0)); onDone(); }} className="mx-auto block min-h-10 px-4 pt-3 text-xs text-muted-foreground underline underline-offset-4">한 번에 다 터뜨리기</button>
       )}
     </div>
   );
