@@ -1700,9 +1700,10 @@ const roundsRouter = router({
     }),
   cancelScheduledSeason: adminProcedure.mutation(async () => sp.cancelScheduledSeason()),
   /** 새 시즌 대기 잠금 (2026-11-24 해이): 예약이 걸려 있고 진행 중인 시즌이 없으면 크루 화면을 잠근다. 예약 시각에 시즌이 시작되면 자동으로 풀림 */
+  // 2026-12-24: 쉬어가는 시즌에는 새 시즌을 예약해 두어도 잠그지 않는다 (크루가 계속 인증할 수 있게)
   waitLock: approvedProcedure.query(async () => {
     const [s, active] = await Promise.all([sp.getScheduledSeason(), sp.activeSeasonInfo()]);
-    return { locked: !!s && !active, startAt: s?.startAt ?? null, name: s?.name ?? null };
+    return { locked: !!s && !active && !(await rounds.restSince()), startAt: s?.startAt ?? null, name: s?.name ?? null };
   }),
   deleteEndedSeason: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const r = await sp.deleteEndedSeason(input.id);
