@@ -1,5 +1,5 @@
 // 모두의 결과 (2026-12-23 해이): 시상식 아래, 모든 크루의 노력을 한눈에. 순서는 인증 많은 순, 체중은 변화만
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -93,20 +93,36 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
   const [now, setNow] = useState<Board | null>(null);
   const [finale, setFinale] = useState(false);
   const rest = list.filter(b => !popped.includes(b.key)).length;
-  // 버블 자리를 벗어나면 가운데 동그라미는 숨긴다
-  const box = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(true);
-  useEffect(() => {
-    if (!box.current || typeof IntersectionObserver === "undefined") return;
-    const o = new IntersectionObserver(([e]) => setNear(e.isIntersecting));
-    o.observe(box.current);
-    return () => o.disconnect();
-  }, []);
   const pop = (b: Board) => { if (b === last) { popLastSound(); popEachSound(b.top.length, NAME_GAP, NAME_DELAY); setNow(null); setFinale(true); } else { popSound(); setNow(b); } setPopped(p => (p.includes(b.key) ? p : [...p, b.key])); navigator.vibrate?.(15); };
   const names = (b: Board) => (b.key === "together" ? "우리 모두" : b.top.filter(t => t.rank === 1).map(t => t.name).join(", "));
   const lastOpen = last && popped.includes(last.key);
+  const half = Math.floor(list.length / 8) * 4; // 네 개씩 줄 맞춰 반으로 나누고, 그 사이에 설명 동그라미
+  const bubble = (b: Board, i: number) => {
+      const open = popped.includes(b.key);
+      return (
+        <div key={b.key} className={cn("relative flex justify-center", i % 2 === 1 && "translate-y-2")}>
+          <button type="button" onClick={() => pop(b)} aria-label={open ? `${b.title} 1등 ${names(b)}` : `${b.title} 버블 터뜨리기`}
+            className={cn("relative h-[84px] w-[84px] rounded-full", !open && "bb-f")}
+            style={{ "--h": HUES[i % HUES.length], "--s": [1, 0.95, 1.03, 0.97, 1.04, 0.98, 1.02][i % 7], "--dx": `${(i % 2 ? -1 : 1) * (3 + (i % 3) * 2)}px`, "--t": `${3.6 + (i % 5) * 0.55}s`, "--d": `${-(i % 7) * 0.6}s` } as React.CSSProperties}>
+            <span className="absolute inset-0" style={{ transform: "scale(var(--s))" }}><span className={cn("bb absolute inset-0 rounded-full", open && "bb-pop")} /></span>
+            {open && [0, 60, 120, 180, 240, 300].map(r => <i key={r} className="bb-dot absolute left-1/2 top-1/2 -ml-1 -mt-1 h-2 w-2 rounded-full bg-primary" style={{ "--r": `${r}deg` } as React.CSSProperties} />)}
+            {open ? (
+              <span className="bb-in absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1">
+                <span className="text-[10px] leading-tight text-muted-foreground break-keep">{b.icon} {b.title}</span>
+                <span className="line-clamp-2 text-[13px] font-black leading-tight text-primary break-keep">{names(b)}</span>
+              </span>
+            ) : (
+              <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1.5">
+                <span className="text-xl leading-none">{b.icon}</span>
+                <span className="text-[11px] font-bold leading-tight break-keep">{b.title}</span>
+              </span>
+            )}
+          </button>
+        </div>
+      );
+  };
   return (
-    <div ref={box} className="space-y-3">
+    <div className="-mx-4 space-y-3 overflow-x-clip px-4">
       <style>{`
         @keyframes bbFloat{0%,100%{transform:translate(0,0)}25%{transform:translate(var(--dx),-7px)}50%{transform:translate(0,-12px)}75%{transform:translate(calc(var(--dx) * -1),-5px)}}
         @keyframes bbPop{0%{transform:scale(1);opacity:1}45%{transform:scale(1.28);opacity:.7}100%{transform:scale(1.6);opacity:0}}
@@ -124,57 +140,31 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
         @media (prefers-reduced-motion:reduce){.bb-f{animation:none}}
       `}</style>
       <p className="text-center text-sm text-muted-foreground break-keep">버블을 톡 눌러 보세요. 1등이 숨어 있어요{rest > 0 && <> · <b className="text-primary">{rest}개</b> 남음</>}</p>
-      {/* 2026-12-24 해이: 설명은 화면 가운데 동그라미에. 위아래로 넘겨도 그대로 보이고, 누르면 닫힌다 */}
-      {now && near && createPortal(
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center" aria-live="polite">
-          <button key={now.key} type="button" onClick={() => setNow(null)} aria-label="설명 닫기"
-            className="bb-in pointer-events-auto flex h-[310px] w-[310px] flex-col items-center justify-center gap-1 rounded-full border-2 border-primary bg-card px-8 text-center text-foreground shadow-2xl [text-wrap:balance]">
-            <span className="text-3xl leading-none">{now.icon}</span>
+      {/* 2026-12-24 해이: 새 창이 뜨지 않는다. 버블들 한가운데에 동그라미가 늘 있고, 버블을 누르면 그 안의 글만 바뀐다. 버블을 가리지 않게 자기 자리에 있다 */}
+      <div className="grid grid-cols-4 gap-x-1 gap-y-2 py-2">{list.slice(0, half).map(bubble)}</div>
+      <div className="flex justify-center py-1">
+        <div aria-live="polite" className="flex h-[264px] w-[264px] flex-col items-center justify-center gap-1 rounded-full border-2 border-primary bg-card px-7 text-center text-foreground [text-wrap:balance]">
+          {now ? <>
+            <span className="text-2xl leading-none">{now.icon}</span>
             <span className="text-sm font-bold text-primary break-keep">{now.title}</span>
-            <span className={cn("font-black leading-snug break-keep", names(now).length > 24 ? "text-[13px]" : names(now).length > 9 ? "text-lg" : "text-2xl")}>🥇 {names(now)}</span>
-            {now.key !== "together" && <span className="text-sm font-bold text-primary">{now.top[0].text}</span>}
+            <span className={cn("font-black leading-snug break-keep", names(now).length > 24 ? "text-[13px]" : names(now).length > 9 ? "text-base" : "text-2xl")}>🥇 {names(now)}</span>
+            <span className="text-sm font-bold text-primary">{now.top[0].text}</span>
             {now.line && <span className={cn("leading-snug break-keep", WHY[now.key] ? "text-xs text-foreground/75" : "text-[13px] font-bold")}>{now.line}</span>}
             {WHY[now.key] && <span className="text-[13px] font-bold leading-snug break-keep">{WHY[now.key]}</span>}
-            <span className="mt-1 text-[11px] text-muted-foreground">{rest > 0 ? `${rest}개 남음 · 누르면 닫혀요` : last && !lastOpen ? "누르면 마지막 버블이 나와요" : "누르면 닫혀요"}</span>
-          </button>
-        </div>, document.body)}
-      {finale && last && <Finale names={last.top.map(t => t.name).sort((a, b) => a.localeCompare(b, "ko"))} onClose={() => setFinale(false)} onRanks={() => { setFinale(false); onDone(); }} />}
-      {last && rest === 0 && !lastOpen && !now && near && createPortal(
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
-          <button type="button" onClick={() => pop(last)} className="bb-in pointer-events-auto flex h-[240px] w-[240px] flex-col items-center justify-center gap-2 rounded-full border-2 border-primary bg-card px-8 text-center text-foreground shadow-2xl">
-            <span className="text-5xl">{last.icon}</span><span className="text-lg font-black break-keep">{last.title}</span><span className="text-xs font-bold text-primary">마지막 버블이에요. 톡!</span>
-          </button>
-        </div>, document.body)}
-      <div className="grid grid-cols-3 gap-x-2 gap-y-3 py-2">
-        {list.map((b, i) => {
-          const open = popped.includes(b.key);
-          return (
-            <div key={b.key} className={cn("relative flex justify-center", i % 3 === 1 && "translate-y-4")}>
-              <button type="button" onClick={() => pop(b)} aria-label={open ? `${b.title} 1등 ${names(b)}` : `${b.title} 버블 터뜨리기`}
-                className={cn("relative h-[104px] w-[104px] rounded-full", !open && "bb-f")}
-                style={{ "--h": HUES[i % HUES.length], "--s": [1, 0.9, 1.06, 0.94, 1.08, 0.97, 1.03][i % 7], "--dx": `${(i % 2 ? -1 : 1) * (3 + (i % 3) * 2)}px`, "--t": `${3.6 + (i % 5) * 0.55}s`, "--d": `${-(i % 7) * 0.6}s` } as React.CSSProperties}>
-                <span className="absolute inset-0" style={{ transform: "scale(var(--s))" }}><span className={cn("bb absolute inset-0 rounded-full", open && "bb-pop")} /></span>
-                {open && [0, 60, 120, 180, 240, 300].map(r => <i key={r} className="bb-dot absolute left-1/2 top-1/2 -ml-1 -mt-1 h-2 w-2 rounded-full bg-primary" style={{ "--r": `${r}deg` } as React.CSSProperties} />)}
-                {open ? (
-                  <span className="bb-in absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1">
-                    <span className="text-[11px] leading-tight text-muted-foreground break-keep">{b.icon} {b.title}</span>
-                    <span className="line-clamp-2 text-[15px] font-black leading-tight text-primary break-keep">{names(b)}</span>
-                  </span>
-                ) : (
-                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-3">
-                    <span className="text-2xl leading-none">{b.icon}</span>
-                    <span className="text-[13px] font-bold leading-tight break-keep">{b.title}</span>
-                  </span>
-                )}
-              </button>
-            </div>
-          );
-        })}
+          </> : <>
+            <span className="text-4xl leading-none">🫧</span>
+            <span className="mt-1 text-lg font-black leading-snug break-keep">버블을 톡 눌러 보세요</span>
+            <span className="text-sm text-muted-foreground break-keep">1등과 뽑은 기준이 여기 나와요</span>
+          </>}
+          {rest === 0 && last && !lastOpen && <span className="text-xs font-bold text-primary">이제 맨 밑의 {last.icon} 버블을 눌러 주세요</span>}
+        </div>
       </div>
+      <div className="grid grid-cols-4 gap-x-1 gap-y-2 py-2">{list.slice(half).map((b, i) => bubble(b, i + half))}</div>
       {(rest > 0 || (last && !lastOpen)) && (
         <button type="button" onClick={() => { popManySound(rest + (last && !lastOpen ? 1 : 0)); onDone(); }} className="mx-auto block min-h-10 px-4 pt-3 text-xs text-muted-foreground underline underline-offset-4">한 번에 다 터뜨리기</button>
       )}
-      {/* 마지막 버블은 숨기지 않고 늘 맨 밑에 (2026-12-24 해이). 다 터뜨리면 화면 가운데에도 한 번 더 떠오른다 */}
+      {finale && last && <Finale names={last.top.map(t => t.name).sort((a, b) => a.localeCompare(b, "ko"))} onClose={() => setFinale(false)} onRanks={() => { setFinale(false); onDone(); }} />}
+      {/* 마지막 버블은 숨기지 않고 늘 맨 밑에 (2026-12-24 해이) */}
       {last && (
         <div className="flex flex-col items-center gap-1 pt-6">
           <button type="button" onClick={() => pop(last)} aria-label={`${last.title} 버블 터뜨리기`} className="bb bb-f relative flex h-40 w-40 flex-col items-center justify-center gap-1 rounded-full" style={{ "--h": 82, "--dx": "5px", "--t": "4s", "--d": "0s" } as React.CSSProperties}>
