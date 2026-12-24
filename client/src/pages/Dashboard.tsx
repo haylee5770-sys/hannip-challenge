@@ -23,7 +23,7 @@ export default function Dashboard() {
   const seasonsQ = trpc.rounds.allSeasons.useQuery();
   const tabs = useMemo(() => {
     const ss = (seasonsQ.data ?? []).filter(x => x.startDate >= TEST_SINCE);
-    const t = ss.map(x => ({ key: String(x.id), id: x.id as number | null, label: x.shortName || x.name, name: x.name, since: x.startDate, until: x.status === "active" ? today : (x.planEnd ?? today), live: x.status === "active" }));
+    const t = ss.map(x => ({ key: String(x.id), id: x.id as number | null, label: x.shortName || x.name, name: x.name, since: x.startDate, until: x.status === "active" ? today : ([x.planEnd, x.endDate].filter(Boolean).sort()[0] ?? today), live: x.status === "active" }));
     // 쉬어가는 시즌 (2026-12-24): 새 시즌 전까지는 방금 끝난 시즌에 이어서 보여 준다
     const lastEnded = ss.filter(x => x.status !== "active" && x.startDate <= today && !x.name.startsWith("테스트 시즌")).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
     if (!t.some(x => x.live)) t.unshift(lastEnded

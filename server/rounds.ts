@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import * as db from "./db";
 import { invokeLLM } from "./_core/llm";
 import { certUntil, settleRule, weightChange } from "./settle";
+import { numberSpan, restPeriod } from "./restLog";
 import { buildRanks, dayStats, longestStreak, type CrewStat } from "./ranks";
 
 export const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -65,6 +66,33 @@ export async function countRange(): Promise<{ since: string; until: string; seas
   if (rest) return { since: rest, until: today, seasonId: null, name: REST_NAME, rest: true };
   // 끝난 시즌도 없을 때: 새 앱을 다시 연 날(2026-11-20)부터 센다. (올해 상반기 예전 기록이 섞여 번호가 어긋났던 문제, 2026-11-21)
   return { since: APP_RESTART_DATE, until: today, seasonId: null, name: null };
+}
+
+/** 쉬어가는 시즌 모아 보기 (방장용): 시즌이 끝날 때마다 하나씩, 크루별로 항목마다 몇 번~몇 번, 몇 개 */
+const REST_ITEMS = [["기상", "sleeps"], ["식단", "meals"], ["물", "waters"], ["운동", "exercises"], ["이게돼", "itgeNotes"]] as const;
+export async function restLogs() {
+  const seasons = await q(sql`SELECT id, name, status, DATE_FORMAT(startDate,'%Y-%m-%d') s, DATE_FORMAT(endDate,'%Y-%m-%d') e FROM seasons WHERE status IN ('ended','active') AND startDate >= ${APP_RESTART_DATE} AND name NOT LIKE '테스트 시즌%' ORDER BY startDate, id`);
+  const names = new Map((await db.listApprovedUsers()).map(u => [Number(u.id), u.name ?? "멤버"]));
+  const out = [];
+  for (let i = 0; i < seasons.length; i++) {
+    const s = seasons[i];
+    if (s.status !== "ended") continue;
+    const certEnd = certUntil({ startDate: s.s, name: s.name }, s.e);
+    const p = restPeriod(certEnd, seasons[i + 1]?.s ?? null, kstToday());
+    if (!p) continue;
+    const crew = new Map<number, { name: string; total: number; items: Array<{ label: string; from: number; to: number; n: number }> }>();
+    for (const [label, table] of REST_ITEMS) {
+      const rows = await q(sql`SELECT userId, SUM(recordedDate <= ${certEnd}) b, SUM(recordedDate >= ${p.from}) n FROM ${sql.raw(table)} WHERE bragged=1 AND recordedDate BETWEEN ${s.s} AND ${p.to} GROUP BY userId`);
+      for (const r of rows) {
+        const id = Number(r.userId), name = names.get(id), span = numberSpan(Number(r.b ?? 0), Number(r.n ?? 0));
+        if (!name || !span) continue;
+        const c = crew.get(id) ?? { name, total: 0, items: [] };
+        c.items.push({ label, ...span }); c.total += span.n; crew.set(id, c);
+      }
+    }
+    out.push({ seasonId: Number(s.id), after: String(s.name), from: p.from, to: p.to, going: !seasons[i + 1], crew: Array.from(crew, ([userId, c]) => ({ userId, ...c })).sort((a, b) => b.total - a.total) });
+  }
+  return out.reverse();
 }
 
 /* ---------- 항목별 인증 번호 ---------- */

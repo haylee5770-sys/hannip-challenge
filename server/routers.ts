@@ -1652,6 +1652,8 @@ const roundsRouter = router({
     const r = await rounds.countRange();
     return { ...r, counts: await rounds.itemCounts(ctx.user.id, r.since, r.until) };
   }),
+  /** 쉬어가는 시즌 모아 보기 (방장만, 2026-12-24) */
+  restLogs: adminProcedure.query(async () => rounds.restLogs()),
   /** 기록 하나의 누적 번호 (카톡 글 다시 복사용, 2026-11-23) */
   markBragged: approvedProcedure
     .input(z.object({ kind: z.enum(["meal", "water", "exercise", "wake", "weight", "itge"]), date: dateString, n: z.number().int().optional(), fromMs: z.number().optional(), toMs: z.number().optional() }))
@@ -1741,7 +1743,7 @@ const roundsRouter = router({
     if (s.status !== "active" && (await rounds.finalWeighers({ startDate: s.startDate, name: s.name })).has(ctx.user.id)) { counts.total += 1; counts.weight += 1; } // 최종 체중 1회 (2026-12-24)
     const w = await db.getDb().then(c => c ? c.execute(sqlTag`SELECT weightKg kg, DATE_FORMAT(recordedDate,'%Y-%m-%d') d FROM weights WHERE userId=${ctx.user.id} AND recordedDate BETWEEN ${since} AND ${until} ORDER BY recordedDate`) : null).catch(() => null);
     const ws = Array.isArray(w) && Array.isArray((w as any)[0]) ? (w as any)[0] : [];
-    return { season: s, since, until, counts, weightStart: ws[0] ? Number(ws[0].kg) : null, weightEnd: ws.length > 1 ? Number(ws[ws.length - 1].kg) : null };
+    return { season: s, since, until: certUntil({ startDate: s.startDate, name: s.name }, until), counts, weightStart: ws[0] ? Number(ws[0].kg) : null, weightEnd: ws.length > 1 ? Number(ws[ws.length - 1].kg) : null };
   }),
   /** 1년 달력: 날짜별 기상·식단 여부 */
   dayFlags: approvedProcedure

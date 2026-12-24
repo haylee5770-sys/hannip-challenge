@@ -38,6 +38,24 @@ function CareList() {
   );
 }
 
+/** 쉬어가는 시즌 모아 보기 (2026-12-24 해이): 시즌에는 안 들어가고, 몇 번부터 몇 번까지 몇 개 했는지만 */
+function RestLog() {
+  const q = trpc.rounds.restLogs.useQuery(undefined, { staleTime: 60_000 });
+  const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  return <>{(q.data ?? []).map(r => (
+    <section key={r.seasonId} className="mt-6 rounded-2xl bg-card border border-border p-5">
+      <div className="font-semibold">🌿 쉬어가는 시즌 모아 보기</div>
+      <p className="mt-1 text-xs text-muted-foreground break-keep">{md(r.from)} ~ {r.going ? "오늘" : md(r.to)} · {r.after} 다음<br />시즌 상·결과에는 들어가지 않아요</p>
+      {r.crew.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">아직 올라온 인증이 없어요.</p> : (
+        <div className="mt-3 space-y-2">{r.crew.map(c => (
+          <div key={c.userId} className="rounded-lg bg-background/50 px-3 py-2 text-sm">
+            <div className="flex justify-between"><b>{c.name}</b><span className="font-bold text-primary">{c.total}개</span></div>
+            {c.items.map(i => <div key={i.label} className="flex justify-between text-muted-foreground"><span>{i.label}</span><span className="tabular-nums">{i.from === i.to ? `${i.from}번` : `${i.from}번 ~ ${i.to}번`} · {i.n}개</span></div>)}
+          </div>))}
+        </div>)}
+    </section>))}</>;
+}
+
 function RoundControl() {
   // 2026-11-22: 시즌 시작 — 이름·끝나는 날·(있으면) 3일 디톡스 날짜. 시작하면 모두의 번호가 1부터, 크루는 앱을 열 때 '새로운 시즌' 화면에서 참여를 고른다
   const utils = trpc.useUtils();
@@ -161,7 +179,7 @@ export default function Admin() {
       {open === "members" && <div className="space-y-6 pb-4"><CareList /><MembersAdmin /></div>}
 
       <div className="pt-3">
-        <RoundControl />
+        <><RoundControl /><RestLog /></>
         <div className="mt-3">
           <button type="button" onClick={() => tog("seasons")}
             className={`w-full h-12 rounded-2xl border text-sm font-semibold ${open === "seasons" ? "border-primary bg-primary/15 text-primary" : "border-border bg-card"}`}>
