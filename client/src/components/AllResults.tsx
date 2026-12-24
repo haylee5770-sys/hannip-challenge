@@ -1,5 +1,6 @@
 // 모두의 결과 (2026-12-23 해이): 시상식 아래, 모든 크루의 노력을 한눈에. 순서는 인증 많은 순, 체중은 변화만
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -46,17 +47,34 @@ function FunCard({ b, myId }: { b: Board; myId?: number }) {
   );
 }
 
+// 숫자 상이 무슨 뜻인지 한 줄 (2026-12-24 해이: 버블을 누르면 상의 뜻이 바로 보이게)
+const MEANING: Record<string, string> = {
+  itge: "작은 변화를 발견하고 나를 가장 많이 칭찬했어요", total: "모든 인증을 합쳐서 가장 많이 했어요", streak: "하루도 안 쉬고 가장 길게 이어 갔어요",
+  days: "기록을 남긴 날이 가장 많아요", sprint: "마지막 일주일에 인증을 가장 많이 했어요", bestDay: "하루에 인증을 가장 많이 해낸 날이 있어요",
+  wake: "기상 인증을 가장 많이 했어요", early: "평균 일어난 시각이 가장 빨라요", sleep: "평균 잠잔 시간이 가장 길어요",
+  meal: "식단 인증을 가장 많이 했어요", smoothie: "스무디 인증을 가장 많이 했어요", water: "물 인증을 가장 많이 했어요", waterMl: "마신 물을 모두 더하면 가장 많아요",
+  exercise: "운동 인증을 가장 많이 했어요", exerciseMin: "운동한 시간을 모두 더하면 가장 길어요", weight: "시즌 처음보다 체중이 가장 많이 줄었어요",
+};
 const HUES = [82, 268, 190, 330, 45, 150, 220, 12];
 /** 버블 시상식 (2026-12-23 해이): 상 이름만 동동 떠다니다가, 누르면 톡 터지며 1등이 나온다. 다 터뜨리면 정돈된 순위표로 */
 function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: () => void }) {
   const [popped, setPopped] = useState<string[]>([]);
   const [now, setNow] = useState<Board | null>(null);
   const rest = list.filter(b => !popped.includes(b.key)).length;
+  // 버블 자리를 벗어나면 가운데 동그라미는 숨긴다
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(true);
+  useEffect(() => {
+    if (!box.current || typeof IntersectionObserver === "undefined") return;
+    const o = new IntersectionObserver(([e]) => setNear(e.isIntersecting));
+    o.observe(box.current);
+    return () => o.disconnect();
+  }, []);
   const pop = (b: Board) => { b === last ? popLastSound() : popSound(); setNow(b); setPopped(p => (p.includes(b.key) ? p : [...p, b.key])); navigator.vibrate?.(15); };
   const names = (b: Board) => (b.key === "together" ? "우리 모두" : b.top.filter(t => t.rank === 1).map(t => t.name).join(", "));
   const lastOpen = last && popped.includes(last.key);
   return (
-    <div className="space-y-3">
+    <div ref={box} className="space-y-3">
       <style>{`
         @keyframes bbFloat{0%,100%{transform:translate(0,0)}25%{transform:translate(var(--dx),-7px)}50%{transform:translate(0,-12px)}75%{transform:translate(calc(var(--dx) * -1),-5px)}}
         @keyframes bbPop{0%{transform:scale(1);opacity:1}45%{transform:scale(1.28);opacity:.7}100%{transform:scale(1.6);opacity:0}}
@@ -71,15 +89,19 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
         @media (prefers-reduced-motion:reduce){.bb-f{animation:none}}
       `}</style>
       <p className="text-center text-sm text-muted-foreground break-keep">버블을 톡 눌러 보세요. 1등이 숨어 있어요{rest > 0 && <> · <b className="text-primary">{rest}개</b> 남음</>}</p>
-      <div className="sticky top-2 z-20 min-h-[104px] rounded-2xl border border-primary/50 bg-card/95 px-4 py-3 text-center shadow-xl" aria-live="polite">
-        {now ? (
-          <div key={now.key} className="bb-in">
-            <div className="text-xs font-bold text-primary">{now.icon} {now.title}</div>
-            <div className="text-xl font-black leading-snug break-keep">🥇 {names(now)}</div>
-            <div className="text-xs leading-relaxed text-foreground/80 break-keep">{now.line ?? now.top[0].text}</div>
-          </div>
-        ) : <div className="pt-6 text-sm text-muted-foreground">두근두근, 첫 번째 1등은 누구일까요?</div>}
-      </div>
+      {/* 2026-12-24 해이: 설명은 화면 가운데 동그라미에. 위아래로 넘겨도 그대로 보이고, 누르면 닫힌다 */}
+      {now && near && createPortal(
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center" aria-live="polite">
+          <button key={now.key} type="button" onClick={() => setNow(null)} aria-label="설명 닫기"
+            className="bb-in pointer-events-auto flex h-[280px] w-[280px] flex-col items-center justify-center gap-1 rounded-full border-2 border-primary bg-card px-8 text-center text-foreground shadow-2xl [text-wrap:balance]">
+            <span className="text-3xl leading-none">{now.icon}</span>
+            <span className="text-sm font-bold text-primary break-keep">{now.title}</span>
+            <span className={cn("font-black leading-snug break-keep", names(now).length > 24 ? "text-[13px]" : names(now).length > 9 ? "text-lg" : "text-2xl")}>🥇 {names(now)}</span>
+            {now.key !== "together" && <span className="text-sm font-bold text-primary">{now.top[0].text}</span>}
+            <span className="text-[13px] leading-snug text-foreground/85 break-keep">{now.line ?? MEANING[now.key]}</span>
+            <span className="mt-1 text-[11px] text-muted-foreground">{rest > 0 ? `${rest}개 남음 · 누르면 닫혀요` : last && !lastOpen ? "맨 아래에 마지막 버블이 있어요 👇" : "누르면 닫혀요"}</span>
+          </button>
+        </div>, document.body)}
       <div className="grid grid-cols-3 gap-x-2 gap-y-3 py-2">
         {list.map((b, i) => {
           const open = popped.includes(b.key);
@@ -189,6 +211,16 @@ export function ResultList({ rows, boards, fun, seasonId, myId, preview }: { row
 export default function AllResults() {
   const { user } = useAuth();
   const q = trpc.rounds.allResults.useQuery();
-  if (!q.data?.open || !q.data.rows.length) return null;
+  // 2026-12-24: 불러오는 동안·실패했을 때 텅 비어 보여서 "버블이 사라졌다"고 느꼈다 → 항상 뭔가 보이게
+  if (!q.data) return (
+    <section className="pt-8">
+      <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-4 text-center">
+        <div className={cn("text-5xl", !q.isError && "animate-bounce")}>🫧</div>
+        <p className="text-sm font-bold break-keep">{q.isError ? "버블을 불러오지 못했어요" : "버블을 불고 있어요. 잠깐만요!"}</p>
+        {q.isError && <button type="button" onClick={() => void q.refetch()} className="glass-btn rounded-full px-6 py-2.5 text-sm font-bold">다시 불러오기</button>}
+      </div>
+    </section>
+  );
+  if (!q.data.open || !q.data.rows.length) return null;
   return <ResultList rows={q.data.rows} boards={q.data.boards} fun={q.data.fun} seasonId={q.data.season?.id} myId={user?.id} preview={q.data.preview} />;
 }

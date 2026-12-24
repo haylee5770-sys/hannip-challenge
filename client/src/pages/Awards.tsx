@@ -123,6 +123,7 @@ export default function Awards() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const q = trpc.rounds.ceremony.useQuery();
+  trpc.rounds.allResults.useQuery(); // 버블 결과도 시상식과 같이 미리 불러온다 (2026-12-24: 늦게 떠서 사라진 것처럼 보였음)
   if (q.isLoading) return <div className="py-20 flex justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   const d = q.data;
   // 테스트 기간(새 앱 이전에 끝난 옛 회차만 있을 때)에는 다음 시즌 안내
