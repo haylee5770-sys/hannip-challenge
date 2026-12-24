@@ -91,12 +91,24 @@ export async function seqOf(userId: number, kind: keyof typeof SEQ_TABLE, id: nu
   return Number(c ?? 0) || null;
 }
 
+/**
+ * 최종 체중 1회 (2026-12-24 해이): 어제까지의 인증에, 오늘 아침 9시 전에 잰 최종 체중만 딱 1회 더한다.
+ * 오늘 한 기상·물·식단·운동은 넣지 않는다. 그날 여러 번 재도 1회
+ */
+export async function finalWeighers(s: { startDate: string; name: string }): Promise<Set<number>> {
+  const r = settleRule(s);
+  if (!r) return new Set();
+  const rows = await q(sql`SELECT DISTINCT userId FROM weights WHERE recordedDate=${r.weighEnd} AND UNIX_TIMESTAMP(createdAt) < ${r.settleAt / 1000}`);
+  return new Set(rows.map(v => Number(v.userId)));
+}
+
 /* ---------- 순위 (모든 멤버) ---------- */
-async function rankAll(since: string, until: string, seasonId?: number) {
+async function rankAll(since: string, until: string, seasonId?: number, final: Set<number> = new Set()) {
   // 2026-11-22: 시즌에 참여 선택이 있으면 '슈퍼루틴' 참여자만 상 대상
   const only = seasonId ? await (await import("./seasonPlus")).routineUserIds(seasonId) : null;
   const users = (await db.listApprovedUsers()).filter(u => !only || only.has(u.id));
   const rows = await Promise.all(users.map(async u => ({ userId: u.id, name: u.name ?? "멤버", c: await itemCounts(u.id, since, until) })));
+  for (const r of rows) if (final.has(r.userId)) r.c.total += 1; // 최종 체중 1회
   const byItge = rows.filter(r => r.c.itge > 0).sort((a, b) => b.c.itge - a.c.itge).slice(0, 3).map(r => ({ userId: r.userId, name: r.name, count: r.c.itge }));
   const byTotal = rows.filter(r => r.c.total > 0).sort((a, b) => b.c.total - a.c.total).slice(0, 3).map(r => ({ userId: r.userId, name: r.name, count: r.c.total }));
   return { byItge, byTotal, participants: rows.filter(r => r.c.total + r.c.itge > 0).length };
@@ -121,7 +133,7 @@ export async function endRound() {
   const today = kstToday();
   const since = String(cur.startDate).slice(0, 10);
   await q(sql`UPDATE seasons SET endDate=${today}, totalDays=${Math.max(1, Math.round((Date.parse(today) - Date.parse(since)) / 86400000) + 1)}, status='ended' WHERE id=${cur.id}`);
-  const r = await rankAll(since, certUntil({ startDate: since, name: cur.name }, today), cur.id);
+  const r = await rankAll(since, certUntil({ startDate: since, name: cur.name }, today), cur.id, await finalWeighers({ startDate: since, name: cur.name }));
   await q(sql`DELETE FROM roundAwards WHERE seasonId=${cur.id} AND kind <> 'mvp'`);
   for (const [kind, list] of [["itge", r.byItge], ["total", r.byTotal]] as const) {
     let i = 1;
@@ -144,7 +156,7 @@ export async function ceremony() {
   const cur = await activeRound();
   if (cur) {
     const since = String(cur.startDate).slice(0, 10);
-    const live = await rankAll(since, certUntil({ startDate: since, name: cur.name }, kstToday()), cur.id);
+    const live = await rankAll(since, certUntil({ startDate: since, name: cur.name }, kstToday()), cur.id, await finalWeighers({ startDate: since, name: cur.name }));
     const planEnd = (await q(sql`SELECT DATE_FORMAT(planEnd,'%Y-%m-%d') p FROM seasons WHERE id=${cur.id}`).catch(() => []))[0]?.p ?? null;
     return { status: "live" as const, season: { id: cur.id, name: cur.name, startDate: since, endDate: planEnd as string | null }, ...live, mvp: [] as any[] };
   }
@@ -168,7 +180,23 @@ export async function runDueSettle(now = Date.now()) {
   } catch (e: any) { console.error("[season settle] failed", e?.message ?? e); }
   finally { settling = false; }
 }
+/** 9시 결산 때 최종 체중 1회가 빠진 채 저장된 '전체 인증' 횟수를 한 번만 고친다. 숫자가 결산 때 그대로일 때만 바꾸니 여러 번 켜져도 두 번 더해지지 않는다 */
+export async function addFinalWeighToAwards() {
+  try {
+    const ended = await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') s FROM seasons WHERE status='ended' AND startDate='2026-11-24'`);
+    for (const s of ended) {
+      const rule = settleRule({ startDate: s.s, name: s.name }); if (!rule) continue;
+      const final = await finalWeighers({ startDate: s.s, name: s.name });
+      for (const a of await q(sql`SELECT id, userId, count FROM roundAwards WHERE seasonId=${s.id} AND kind='total'`)) {
+        if (!final.has(Number(a.userId))) continue;
+        const base = (await itemCounts(Number(a.userId), s.s, rule.certEnd)).total;
+        if (Number(a.count) === base) await q(sql`UPDATE roundAwards SET count=${base + 1} WHERE id=${a.id} AND count=${base}`);
+      }
+    }
+  } catch (e: any) { console.warn("[final weigh] skip", e?.message ?? e); }
+}
 export function startSettleTimer() {
+  void addFinalWeighToAwards();
   void runDueSettle();
   setInterval(() => void runDueSettle(), 20_000);
 }
@@ -176,6 +204,8 @@ export function startSettleTimer() {
 /** 모두의 결과 (2026-12-23 해이): 상 받은 사람만이 아니라 모든 크루의 노력을 한눈에. 체중은 변화만 보내고 실제 몸무게는 보내지 않는다 */
 // 2026-12-24 해이: "일단 보여주지 마, 나한테만 보여줘". 해이가 열라고 하면 true로 바꿔 올린다
 export const CREW_CAN_SEE_RESULTS = false;
+/** 방을 나가서 결과에 안 보이는 크루 (2026-12-24 해이). 계정과 기록은 지우지 않는다 */
+const LEFT_CREW: Record<string, string[]> = { "2026-11-24": ["김희선"] };
 export async function allResults(isAdmin: boolean) {
   const cur = await activeRound();
   if ((cur || !CREW_CAN_SEE_RESULTS) && !isAdmin) return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
@@ -206,9 +236,10 @@ export async function allResults(isAdmin: boolean) {
   ]);
   const wBy = new Map<number, Array<{ d: string; kg: number }>>();
   for (const w of ws) { const id = Number(w.userId); wBy.set(id, [...(wBy.get(id) ?? []), { d: w.d, kg: Number(w.weightKg) }]); }
+  const final = await finalWeighers({ startDate: s.since, name: s.name });
   const sl = new Map(sleepRows.map(r => [Number(r.userId), r]));
   const lastWeek = addDays(until, -6);
-  const stats: CrewStat[] = users.map(u => {
+  const stats: CrewStat[] = users.filter(u => !(LEFT_CREW[s.since] ?? []).includes((u.name ?? "").trim())).map(u => {
     const days = (m: Map<number, Map<string, Day>>) => Array.from(m.get(u.id) ?? []);
     const n = (m: Map<number, Map<string, Day>>) => days(m).reduce((a, [, v]) => a + v.n, 0);
     const x = (m: Map<number, Map<string, Day>>) => days(m).reduce((a, [, v]) => a + v.x, 0);
@@ -221,7 +252,7 @@ export async function allResults(isAdmin: boolean) {
     const c = { itge: n(itge), wake: n(wake), meal: n(meal), smoothie: n(smoothie), water: n(water), exercise: n(exercise) };
     const z = sl.get(u.id); const enough = Number(z?.c ?? 0) >= 5; // 평균은 5일 넘게 기록한 크루만
     return {
-      userId: u.id, name: u.name ?? "멤버", ...c, total: c.wake + c.meal + c.smoothie + c.water + c.exercise,
+      userId: u.id, name: u.name ?? "멤버", ...c, total: c.wake + c.meal + c.smoothie + c.water + c.exercise + (final.has(u.id) ? 1 : 0),
       waterMl: x(water), exerciseMin: x(exercise), days: new Set(active).size, streak: longestStreak(active),
       bestDay: Math.max(0, ...Array.from(perDay.values())), sprint: Array.from(perDay).reduce((a, [d, v]) => a + (d >= lastWeek ? v : 0), 0),
       wakeAvgMin: enough ? Number(z.w) : null, sleepAvgMin: enough ? Math.round(Number(z.m)) : null,
@@ -230,7 +261,7 @@ export async function allResults(isAdmin: boolean) {
     };
   }).filter(r => r.total + r.itge > 0).sort((a, b) => b.total - a.total || b.itge - a.itge || a.name.localeCompare(b.name));
   const { boards, fun, best } = buildRanks(stats);
-  const rows = stats.map(r => ({ userId: r.userId, name: r.name, wake: r.wake, meal: r.meal, smoothie: r.smoothie, water: r.water, exercise: r.exercise, itge: r.itge, total: r.total, weight: r.weight, best: best[r.userId] ?? [] }));
+  const rows = stats.map(r => ({ userId: r.userId, name: r.name, wake: r.wake, meal: r.meal, smoothie: r.smoothie, water: r.water, exercise: r.exercise, itge: r.itge, total: r.total, finalWeigh: final.has(r.userId), weight: r.weight, best: best[r.userId] ?? [] }));
   return { open: true as const, preview: !!cur || !CREW_CAN_SEE_RESULTS, season: { id: Number(s.id), name: String(s.name) }, rows, boards, fun };
 }
 

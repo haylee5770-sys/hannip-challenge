@@ -1733,6 +1733,7 @@ const roundsRouter = router({
       const d = new Date(next.startDate + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); until = d.toISOString().slice(0, 10);
     }
     const counts = await rounds.itemCounts(ctx.user.id, since, certUntil({ startDate: s.startDate, name: s.name }, until));
+    if (s.status !== "active" && (await rounds.finalWeighers({ startDate: s.startDate, name: s.name })).has(ctx.user.id)) { counts.total += 1; counts.weight += 1; } // 최종 체중 1회 (2026-12-24)
     const w = await db.getDb().then(c => c ? c.execute(sqlTag`SELECT weightKg kg, DATE_FORMAT(recordedDate,'%Y-%m-%d') d FROM weights WHERE userId=${ctx.user.id} AND recordedDate BETWEEN ${since} AND ${until} ORDER BY recordedDate`) : null).catch(() => null);
     const ws = Array.isArray(w) && Array.isArray((w as any)[0]) ? (w as any)[0] : [];
     return { season: s, since, until, counts, weightStart: ws[0] ? Number(ws[0].kg) : null, weightEnd: ws.length > 1 ? Number(ws[ws.length - 1].kg) : null };

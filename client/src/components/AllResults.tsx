@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { popEachSound, popLastSound, popManySound, popSound } from "@/lib/popSound";
 
-export type ResultRow = { userId: number; name: string; wake: number; meal: number; smoothie: number; water: number; exercise: number; itge: number; total: number; weight: number | null; best: string[] };
+export type ResultRow = { userId: number; name: string; wake: number; meal: number; smoothie: number; water: number; exercise: number; itge: number; total: number; finalWeigh?: boolean; weight: number | null; best: string[] };
 export type Board = { key: string; icon: string; title: string; line?: string; top: Array<{ userId: number; name: string; rank: number; text: string }> };
 const ITEMS = [["itge", "이게돼"], ["wake", "기상"], ["meal", "식단"], ["smoothie", "스무디"], ["water", "물"], ["exercise", "운동"]] as const;
 const kg = (v: number | null) => (v == null ? "–" : v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`);
@@ -50,7 +50,7 @@ function FunCard({ b, myId }: { b: Board; myId?: number }) {
 
 // 무엇을 보고 뽑았는지 한 줄 (2026-12-24 해이: 감성 한마디 다음 줄에는 구체적인 기준이 꼭 있어야 한다). 뽑는 계산은 server/ranks.ts · rounds.ts
 const WHY: Record<string, string> = {
-  itge: "이게돼 한 줄을 가장 많이 쓴 크루예요", total: "기상·식단·스무디·물·운동 인증을 모두 합쳐 가장 많이 한 크루예요", streak: "하루도 안 빠지고 가장 오래 이어서 기록한 크루예요",
+  itge: "이게돼 한 줄을 가장 많이 쓴 크루예요", total: "기상·식단·스무디·물·운동 인증에 최종 체중 1회까지, 모두 합쳐 가장 많이 한 크루예요", streak: "하루도 안 빠지고 가장 오래 이어서 기록한 크루예요",
   days: "기록을 남긴 날이 가장 많은 크루예요", sprint: "마지막 일주일 동안 인증을 가장 많이 한 크루예요", bestDay: "하루에 인증을 가장 많이 한 크루예요",
   wake: "기상 인증을 가장 많이 한 크루예요", early: "평균 일어난 시각이 가장 이른 크루예요", sleep: "평균 잠잔 시간이 가장 긴 크루예요",
   meal: "식단 인증을 가장 많이 한 크루예요", smoothie: "스무디 인증을 가장 많이 한 크루예요", water: "물 인증을 가장 많이 한 크루예요", waterMl: "마신 물의 양을 모두 더해 가장 많은 크루예요",
@@ -245,7 +245,7 @@ export function ResultList({ rows, boards, fun, seasonId, myId, preview }: { row
           </div>
         </div>
       ))}
-      <p className="text-center text-[11px] leading-relaxed text-muted-foreground break-keep">체중은 첫날과 마지막 날의 차이예요.<br />–는 아직 한 번만 잰 크루예요.</p>
+      <p className="text-center text-[11px] leading-relaxed text-muted-foreground break-keep">인증 횟수에는 최종 체중 1회가 들어 있어요.<br />체중은 첫날과 마지막 날의 차이예요.<br />–는 아직 한 번만 잰 크루예요.</p>
       </>}
     </section>
   );
