@@ -15,7 +15,7 @@ const kg = (v: number | null) => (v == null ? "–" : v === 0 ? "0" : `${v > 0 ?
 function BoardCard({ b, myId }: { b: Board; myId?: number }) {
   const mine = b.top.some(t => t.userId === myId);
   return (
-    <div className={cn("rounded-2xl border p-3", mine ? "border-primary bg-primary/15" : "border-white/10 bg-white/[0.06]")}>
+    <div className={cn("rounded-2xl border p-3", b.line && "col-span-2", mine ? "border-primary bg-primary/15" : "border-white/10 bg-white/[0.06]")}>
       <div className="mb-2 text-sm font-bold text-primary whitespace-nowrap">{b.icon} {b.title}</div>
       <div className="space-y-1.5">
         {[1, 2, 3].map(n => {
@@ -30,6 +30,7 @@ function BoardCard({ b, myId }: { b: Board; myId?: number }) {
           );
         })}
       </div>
+      {b.line && <p className="mt-1.5 text-[13px] leading-relaxed break-keep [text-wrap:balance]">{b.line}</p>}
     </div>
   );
 }
@@ -132,7 +133,7 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
             <span className="text-sm font-bold text-primary break-keep">{now.title}</span>
             <span className={cn("font-black leading-snug break-keep", names(now).length > 24 ? "text-[13px]" : names(now).length > 9 ? "text-lg" : "text-2xl")}>🥇 {names(now)}</span>
             {now.key !== "together" && <span className="text-sm font-bold text-primary">{now.top[0].text}</span>}
-            {now.line && <span className="text-xs leading-snug text-foreground/75 break-keep">{now.line}</span>}
+            {now.line && <span className={cn("leading-snug break-keep", WHY[now.key] ? "text-xs text-foreground/75" : "text-[13px] font-bold")}>{now.line}</span>}
             {WHY[now.key] && <span className="text-[13px] font-bold leading-snug break-keep">{WHY[now.key]}</span>}
             <span className="mt-1 text-[11px] text-muted-foreground">{rest > 0 ? `${rest}개 남음 · 누르면 닫혀요` : last && !lastOpen ? "누르면 마지막 버블이 나와요" : "누르면 닫혀요"}</span>
           </button>
@@ -188,10 +189,10 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
   );
 }
 
-export function ResultList({ rows, boards, fun, seasonId, myId, preview }: { rows: ResultRow[]; boards: Board[]; fun: Board[]; seasonId?: number; myId?: number; preview?: boolean }) {
+export function ResultList({ rows, boards, fun, seasonId, myId, preview, archive }: { archive?: boolean; rows: ResultRow[]; boards: Board[]; fun: Board[]; seasonId?: number; myId?: number; preview?: boolean }) {
   const sum = rows.reduce((a, r) => ({ total: a.total + r.total, itge: a.itge + r.itge }), { total: 0, itge: 0 });
   // 2026-12-24 해이: 새로고침하면 버블이 사라져 보여서, 봤다고 기억하지 않고 들어올 때마다 버블부터 보여 준다
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(!!archive); // 역대 수상자에서 열면 버블 없이 다 터뜨린 뒤 화면부터
   const finish = (v: boolean) => { setDone(v); document.getElementById("all-results")?.scrollIntoView({ behavior: "smooth" }); };
   const last = fun.find(f => f.key === "together"), hearts = fun.filter(f => f !== last);
   // 숫자 상과 마음이 담긴 상을 번갈아 띄운다
@@ -218,7 +219,7 @@ export function ResultList({ rows, boards, fun, seasonId, myId, preview }: { row
       <p className="text-center text-[11px] leading-relaxed text-muted-foreground break-keep">막판 스퍼트는 마지막 일주일 인증이에요.<br />일찍 일어난·푹 잔은 5일 넘게 기록한 크루의 평균이에요.</p>
       {fun.length > 0 && <h3 className="pt-5 text-center text-xl font-black">💌 마음이 담긴 상</h3>}
       {hearts.concat(last ?? []).map(b => <FunCard key={b.key} b={b} myId={myId} />)}
-      <button type="button" onClick={() => finish(false)} className="mx-auto block min-h-10 px-4 text-xs text-muted-foreground underline underline-offset-4">🫧 버블 다시 터뜨리기</button>
+      {!archive && <button type="button" onClick={() => finish(false)} className="mx-auto block min-h-10 px-4 text-xs text-muted-foreground underline underline-offset-4">🫧 버블 다시 터뜨리기</button>}
       <h3 className="pt-5 text-center text-xl font-black">크루별 기록</h3>
       {rows.map(r => (
         <div key={r.userId} className={cn("rounded-2xl border px-3 py-3", r.userId === myId ? "border-primary bg-primary/15" : "border-white/10 bg-white/[0.06]")}>
@@ -251,19 +252,19 @@ export function ResultList({ rows, boards, fun, seasonId, myId, preview }: { row
   );
 }
 
-export default function AllResults() {
+export default function AllResults({ seasonId }: { seasonId?: number }) {
   const { user } = useAuth();
-  const q = trpc.rounds.allResults.useQuery();
+  const q = trpc.rounds.allResults.useQuery(seasonId ? { seasonId } : undefined);
   // 2026-12-24: 불러오는 동안·실패했을 때 텅 비어 보여서 "버블이 사라졌다"고 느꼈다 → 항상 뭔가 보이게
   if (!q.data) return (
     <section className="pt-8">
       <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-4 text-center">
         <div className={cn("text-5xl", !q.isError && "animate-bounce")}>🫧</div>
-        <p className="text-sm font-bold break-keep">{q.isError ? "버블을 불러오지 못했어요" : "버블을 불고 있어요. 잠깐만요!"}</p>
+        <p className="text-sm font-bold break-keep">{q.isError ? (seasonId ? "결과를 불러오지 못했어요" : "버블을 불러오지 못했어요") : seasonId ? "모두의 결과를 불러오고 있어요. 잠깐만요!" : "버블을 불고 있어요. 잠깐만요!"}</p>
         {q.isError && <button type="button" onClick={() => void q.refetch()} className="glass-btn rounded-full px-6 py-2.5 text-sm font-bold">다시 불러오기</button>}
       </div>
     </section>
   );
   if (!q.data.open || !q.data.rows.length) return null;
-  return <ResultList rows={q.data.rows} boards={q.data.boards} fun={q.data.fun} seasonId={q.data.season?.id} myId={user?.id} preview={q.data.preview} />;
+  return <ResultList rows={q.data.rows} boards={q.data.boards} fun={q.data.fun} seasonId={q.data.season?.id} myId={user?.id} preview={q.data.preview} archive={!!seasonId} />;
 }

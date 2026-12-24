@@ -204,7 +204,7 @@ export function AwardSheet({ onClose, inline }: { onClose: () => void; inline?: 
   const req = trpc.crew.request.useMutation({ onSuccess: () => { setDone(true); utils.crew.awardOptions.invalidate(); }, onError: e => toast.error(e.message) });
   const c = opt.data?.contact;
   const season = opt.data?.seasonName ?? "";
-  const label = pick ? `${season} ${pick.title} (${pick.gift})`.trim() : "";
+  const label = pick ? `${season} ${pick.title}${pick.gift ? ` (${pick.gift})` : ""}`.trim() : "";
   const send = (extra?: { saveAsDefault?: boolean }) => { if (pick) req.mutate({ kind: "gift", refId: pick.code, label, realName: c?.realName ?? "", phone, address, ...extra }); };
 
   if (done && pick) return (
@@ -251,7 +251,7 @@ export function AwardSheet({ onClose, inline }: { onClose: () => void; inline?: 
               className={glass + " disabled:opacity-50"}>
               <div className="text-xs text-primary font-semibold">{a.title}은 여기를 눌러 주세요</div>
               <div className="text-xl font-black mt-0.5">🏆 {a.title}</div>
-              <div className="text-sm text-muted-foreground mt-0.5">{a.requested ? "신청 완료 ✓" : `🎁 ${a.gift}`}</div>
+              <div className="text-sm text-muted-foreground mt-0.5">{a.requested ? "신청 완료 ✓" : a.gift ? `🎁 ${a.gift}` : "🎁 선물 ?"}</div>
             </button>
           ))}
         </div>

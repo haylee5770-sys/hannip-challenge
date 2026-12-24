@@ -306,19 +306,31 @@ export async function setRequestSent(id: number, sent: boolean) { await q(sql`UP
 
 /* 2026-11-22 개편: 상 받기 신청(상 3개 버튼) · 이벤트 참여(누르면 바로 완료 + 신청자 릴레이) */
 export const AWARD_KINDS = [
-  { code: 1, kind: "itge", title: "이게돼 챔피언", gift: "스무디 15개" },
-  { code: 2, kind: "total", title: "꾸준함 챔피언", gift: "스무디 3종" },
-  { code: 3, kind: "mvp", title: "MVP", gift: "네이버페이 1만 원권" },
-];
+  { code: 1, kind: "itge", title: "이게돼 챔피언" },
+  { code: 2, kind: "total", title: "꾸준함 챔피언" },
+  { code: 3, kind: "mvp", title: "MVP" },
+] as const;
+/** 시즌마다 다른 선물 (2026-12-24 해이): 고정하지 않고 방장이 시상식에서 직접 적는다. 안 적은 상은 빈 글자 */
+export type SeasonGifts = { itge: string; total: string; mvp: string };
+export async function seasonGifts(s: { id: number; startDate: string } | null | undefined): Promise<SeasonGifts> {
+  // 파이널 시즌은 이미 발표한 선물 그대로
+  const base: SeasonGifts = s?.startDate === "2026-11-24" ? { itge: "스무디 15개", total: "스무디 3종", mvp: "네이버페이 1만 원권" } : { itge: "", total: "", mvp: "" };
+  if (!s) return base;
+  try { const v = await (await import("./purchases")).getState(`season.gifts.${s.id}`); return v ? { ...base, ...JSON.parse(v) } : base; } catch { return base; }
+}
+export async function setSeasonGifts(seasonId: number, g: SeasonGifts) {
+  await (await import("./purchases")).setState(`season.gifts.${seasonId}`, JSON.stringify(g));
+}
 /** 최근 시상한 시즌 이름 + 내가 이미 신청한 상 */
 export async function awardOptions(userId: number) {
   // 2026-11-23: 새 앱 이전 시험용 회차(10.5기 미니 챌린지 시험 등)는 빼고 찾는다. 없으면 이번 파이널 시즌
-  const s = (await q(sql`SELECT id, name FROM seasons WHERE status='ended' AND startDate >= '2026-11-20' ORDER BY endDate DESC, id DESC LIMIT 1`))[0]
-    ?? (await q(sql`SELECT id, name FROM seasons WHERE status='active' AND startDate >= '2026-11-20' ORDER BY id DESC LIMIT 1`))[0];
+  const s = (await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') startDate FROM seasons WHERE status='ended' AND startDate >= '2026-11-20' ORDER BY endDate DESC, id DESC LIMIT 1`))[0]
+    ?? (await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') startDate FROM seasons WHERE status='active' AND startDate >= '2026-11-20' ORDER BY id DESC LIMIT 1`))[0];
   const seasonName = s?.name ?? "2026 파이널 시즌";
   const mine = await q(sql`SELECT refId, label FROM giftRequests WHERE userId=${userId} AND kind='gift'`);
   const done = new Set(mine.filter(r => String(r.label).includes(seasonName)).map(r => Number(r.refId)));
-  return { seasonName, awards: AWARD_KINDS.map(a => ({ ...a, requested: done.has(a.code) })) };
+  const gifts = await seasonGifts(s ? { id: Number(s.id), startDate: s.startDate } : null);
+  return { seasonName, awards: AWARD_KINDS.map(a => ({ ...a, gift: gifts[a.kind], requested: done.has(a.code) })) };
 }
 /** 이벤트 목록 (열린 것 먼저, 그다음 지난 것 날짜순) + 신청자 수 + 내가 신청했는지 */
 export async function eventBoard(userId: number) {

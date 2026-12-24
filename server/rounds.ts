@@ -206,11 +206,12 @@ export function startSettleTimer() {
 export const CREW_CAN_SEE_RESULTS = false;
 /** 결과에 안 보이는 이름: 방을 나간 크루, 방장 (2026-12-24 해이). 계정과 기록은 지우지 않는다 */
 const HIDDEN_IN_RESULTS: Record<string, string[]> = { "2026-11-24": ["김희선", "방장해이"] };
-export async function allResults(isAdmin: boolean) {
-  const cur = await activeRound();
+/** seasonId를 주면 이미 끝난 그 시즌의 결과 (역대 수상자의 [전체 확인]) */
+export async function allResults(isAdmin: boolean, seasonId?: number) {
+  const cur = seasonId ? null : await activeRound();
   if ((cur || !CREW_CAN_SEE_RESULTS) && !isAdmin) return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
   const s = cur ? { id: cur.id, name: cur.name, since: String(cur.startDate).slice(0, 10), lastDay: kstToday() }
-    : (await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') since, DATE_FORMAT(endDate,'%Y-%m-%d') lastDay FROM seasons WHERE status='ended' ORDER BY endDate DESC, id DESC LIMIT 1`))[0];
+    : (await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') since, DATE_FORMAT(endDate,'%Y-%m-%d') lastDay FROM seasons WHERE status='ended' ${seasonId ? sql`AND id=${seasonId}` : sql``} ORDER BY endDate DESC, id DESC LIMIT 1`))[0];
   if (!s || s.since < "2026-11-24") return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
   const rule = settleRule({ startDate: s.since, name: s.name });
   const until = certUntil({ startDate: s.since, name: s.name }, s.lastDay);
@@ -230,12 +231,15 @@ export async function allResults(isAdmin: boolean) {
   const [meal, smoothie, water, exercise, wake, itge, sleepRows, ws, users, dawnRows, nightRows] = await Promise.all([
     byDay("meals", "0", "AND category <> 'smoothie'"), byDay("meals", "0", "AND category = 'smoothie'"), byDay("waters", "volumeMl"), byDay("exercises", "durationMin"), byDay("sleeps"), byDay("itgeNotes"),
     q(sql`SELECT userId, COUNT(*) c, AVG(wakeHour * 60 + wakeMinute) w, AVG(durationMinutes) m FROM sleeps WHERE bragged=1 AND recordedDate BETWEEN ${s.since} AND ${until} GROUP BY userId`),
-    q(sql`SELECT userId, DATE_FORMAT(recordedDate,'%Y-%m-%d') d, weightKg FROM weights WHERE recordedDate BETWEEN ${addDays(s.since, -14)} AND ${weighEnd} ORDER BY recordedDate, id`),
+    q(sql`SELECT userId, DATE_FORMAT(recordedDate,'%Y-%m-%d') d, weightKg, UNIX_TIMESTAMP(createdAt) at FROM weights WHERE recordedDate BETWEEN ${addDays(s.since, -14)} AND ${weighEnd} ORDER BY recordedDate, id`),
     db.listApprovedUsers(),
     hours("waters", 4, 7), Promise.all([hours("meals", 22, 24), hours("waters", 22, 24), hours("exercises", 22, 24)]).then(r => r.flat()),
   ]);
-  const wBy = new Map<number, Array<{ d: string; kg: number }>>();
-  for (const w of ws) { const id = Number(w.userId); wBy.set(id, [...(wBy.get(id) ?? []), { d: w.d, kg: Number(w.weightKg) }]); }
+  // 결산 시각(9시) 뒤에 적은 체중은 순위에서 빼고 '또 다른 1등'으로 따로 축하한다 (2026-12-24 해이)
+  const wBy = new Map<number, Array<{ d: string; kg: number; late: boolean }>>();
+  for (const w of ws) { const id = Number(w.userId); wBy.set(id, [...(wBy.get(id) ?? []), { d: w.d, kg: Number(w.weightKg), late: !!rule && Number(w.at) >= rule.settleAt / 1000 }]); }
+  const lateWeight = new Map<number, number>();
+  for (const [id, l] of Array.from(wBy)) { const v = l.some(w => w.late) ? weightChange(l, s.since) : null; if (v != null) lateWeight.set(id, v); }
   const final = await finalWeighers({ startDate: s.since, name: s.name });
   const sl = new Map(sleepRows.map(r => [Number(r.userId), r]));
   const lastWeek = addDays(until, -6);
@@ -256,12 +260,21 @@ export async function allResults(isAdmin: boolean) {
       waterMl: x(water), exerciseMin: x(exercise), days: new Set(active).size, streak: longestStreak(active),
       bestDay: Math.max(0, ...Array.from(perDay.values())), sprint: Array.from(perDay).reduce((a, [d, v]) => a + (d >= lastWeek ? v : 0), 0),
       wakeAvgMin: enough ? Number(z.w) : null, sleepAvgMin: enough ? Math.round(Number(z.m)) : null,
-      weight: weightChange(wBy.get(u.id) ?? [], s.since),
+      weight: weightChange((wBy.get(u.id) ?? []).filter(w => !w.late), s.since),
       dawn: hit(dawnRows), night: hit(nightRows), ...dayStats(perDay, kinds, active, s.since, until),
     };
   }).filter(r => r.total + r.itge > 0).sort((a, b) => b.total - a.total || b.itge - a.itge || a.name.localeCompare(b.name));
   const { boards, fun, best } = buildRanks(stats);
-  const rows = stats.map(r => ({ userId: r.userId, name: r.name, wake: r.wake, meal: r.meal, smoothie: r.smoothie, water: r.water, exercise: r.exercise, itge: r.itge, total: r.total, finalWeigh: final.has(r.userId), weight: r.weight, best: best[r.userId] ?? [] }));
+  const wi = boards.findIndex(b => b.key === "weight");
+  const lead = Math.min(0, ...stats.map(x => x.weight ?? 0));
+  const late = stats.filter(x => (lateWeight.get(x.userId) ?? 0) < lead);
+  if (late.length) {
+    const v = Math.min(...late.map(x => lateWeight.get(x.userId)!)), kg = `−${Math.abs(v).toFixed(1)}kg`;
+    const top = late.filter(x => lateWeight.get(x.userId) === v).map(x => ({ userId: x.userId, name: x.name, rank: 1, text: kg }));
+    boards.splice(wi < 0 ? boards.length : wi + 1, 0, { key: "lateWeight", icon: "🌟", title: "또 다른 체중 변화 1등", line: `9시 이후에 지각 인증하셨지만, ${kg}으로 엄청난 성과를 내셨어요. 정말 축하드려요!`, top });
+    for (const t of top) best[t.userId] = ["🌟 또 다른 체중 변화 1등", ...(best[t.userId] ?? [])];
+  }
+  const rows = stats.map(r => ({ userId: r.userId, name: r.name, wake: r.wake, meal: r.meal, smoothie: r.smoothie, water: r.water, exercise: r.exercise, itge: r.itge, total: r.total, finalWeigh: final.has(r.userId), weight: lateWeight.get(r.userId) ?? r.weight, best: best[r.userId] ?? [] }));
   return { open: true as const, preview: !!cur || !CREW_CAN_SEE_RESULTS, season: { id: Number(s.id), name: String(s.name) }, rows, boards, fun };
 }
 

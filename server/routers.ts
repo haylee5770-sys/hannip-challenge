@@ -1674,7 +1674,7 @@ const roundsRouter = router({
     .mutation(async ({ ctx, input }) => rounds.startRound(ctx.user.id, input.type)),
   end: adminProcedure.mutation(async () => rounds.endRound()),
   ceremony: approvedProcedure.query(async () => rounds.ceremony()),
-  allResults: approvedProcedure.query(async ({ ctx }) => rounds.allResults(ctx.user.role === "admin")),
+  allResults: approvedProcedure.input(z.object({ seasonId: z.number().int().positive() }).optional()).query(async ({ ctx, input }) => rounds.allResults(ctx.user.role === "admin", input?.seasonId)),
   history: approvedProcedure.query(async () => rounds.history()),
   updateAward: adminProcedure
     .input(z.object({ id: z.number(), name: z.string().max(128).optional(), count: z.number().int().min(0).optional() }))
@@ -1720,6 +1720,10 @@ const roundsRouter = router({
   weighStatus: approvedProcedure.query(async ({ ctx }) => sp.weighStatus(ctx.user.id)),
   setMvp: adminProcedure.input(z.object({ seasonId: z.number(), userId: z.number(), name: z.string().min(1).max(128) }))
     .mutation(async ({ input }) => { await sp.setMvp(input.seasonId, input.userId, input.name); return { ok: true }; }),
+  /** 시즌 선물 (방장이 시즌마다 직접 정함, 2026-12-24) */
+  gifts: approvedProcedure.input(z.object({ seasonId: z.number().int().positive(), startDate: dateString })).query(async ({ input }) => sp.seasonGifts({ id: input.seasonId, startDate: input.startDate })),
+  setGifts: adminProcedure.input(z.object({ seasonId: z.number().int().positive(), itge: z.string().trim().max(40), total: z.string().trim().max(40), mvp: z.string().trim().max(40) }))
+    .mutation(async ({ input: { seasonId, ...g } }) => { await sp.setSeasonGifts(seasonId, g); return { ok: true }; }),
   /** 내 시즌별 결과 (나의 1년) */
   mySeasonSummary: approvedProcedure.input(z.object({ seasonId: z.number() })).query(async ({ ctx, input }) => {
     const all = await sp.allSeasonInfos();

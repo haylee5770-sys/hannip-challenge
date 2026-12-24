@@ -3,7 +3,8 @@ import { trpc } from "@/lib/trpc";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useRoute } from "wouter";
 import { toast } from "sonner";
 import { shareAwardCard, shareToast } from "@/lib/shareCards";
 import { PAST_AWARDS } from "@/lib/pastAwards";
@@ -39,7 +40,7 @@ function Ranks({ list, unit, emptyText = "아직 기록이 없어요." }: { list
   );
 }
 
-function AwardCard({ sub, title, gift, desc, winner, children }: { sub: string; title: string; gift: string; desc: string; winner?: string | null; children?: React.ReactNode }) {
+function AwardCard({ sub, title, gift, desc, winner, children }: { sub: string; title: string; gift?: string; desc: string; winner?: string | null; children?: React.ReactNode }) {
   // 2026-11-22 (해이): 왼쪽 = 설명 한 줄·상 이름·선물 / 오른쪽 = 발표 전엔 설명 글이 흐릿 + 큰 '?' (누르면 글이 또렷), 발표 후엔 받은 사람 이름
   const [reveal, setReveal] = useState(false);
   return (
@@ -48,7 +49,7 @@ function AwardCard({ sub, title, gift, desc, winner, children }: { sub: string; 
         <div className="min-w-0 space-y-1">
           <div className="text-primary text-[11px] font-semibold leading-snug break-keep">{sub}</div>
           <h2 className="text-xl font-black leading-tight">{title}</h2>
-          <div className="inline-block rounded-full bg-primary/20 px-2.5 py-0.5 text-[12px] font-bold">🎁 {gift}</div>
+          <div className="inline-block rounded-full bg-primary/20 px-2.5 py-0.5 text-[12px] font-bold">🎁 {gift || "선물 ?"}</div>
         </div>
         {winner ? (
           <div className="text-center">
@@ -67,12 +68,85 @@ function AwardCard({ sub, title, gift, desc, winner, children }: { sub: string; 
   );
 }
 
+/** 앱에서 결산한 시즌 (2026-12-24 해이): 새 시즌이 시작되면 지난 시즌이 여기로 저절로 들어온다. [전체 확인] = 그때의 상 전부 */
+function AppSeasons({ open, setOpen }: { open: string | null; setOpen: (v: string | null) => void }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const c = trpc.rounds.ceremony.useQuery();
+  const h = trpc.rounds.history.useQuery();
+  const top = c.data?.status === "final" ? c.data.season?.id : null; // 아직 위쪽 시상식에 떠 있는 시즌
+  const list = (h.data ?? []).filter(s => s.startDate >= "2026-11-24" && (s.byItge.length || s.byTotal.length || s.mvp.length) && (s.id !== top || isAdmin));
+  if (!c.data) return null;
+  return <>{list.map(s => {
+    const key = `app-${s.id}`, on = open === key;
+    const awards = ([["이게돼 챔피언", s.byItge[0]], ["꾸준함 챔피언", s.byTotal[0]], ["MVP", s.mvp[0]]] as Array<[string, W | undefined]>).filter((x): x is [string, W] => !!x[1]);
+    return (
+      <div key={key} className="rounded-2xl border border-primary/40 bg-primary/10">
+        <button type="button" onClick={() => setOpen(on ? null : key)} className="w-full flex items-center gap-3 px-4 py-3 text-left">
+          <span className="flex-1 min-w-0">
+            <b className="block text-primary text-base break-keep">{s.name}</b>
+            <span className="block text-sm break-keep">{awards.map(([, w]) => w.name).join(", ")}</span>
+            {s.id === top && <span className="block text-[11px] text-muted-foreground break-keep">방장 미리보기 · 새 시즌이 시작되면 크루에게 보여요</span>}
+          </span>
+          <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", on && "rotate-180")} />
+        </button>
+        {on && (
+          <div className="flex items-center gap-3 px-4 pb-4">
+            <div className="flex-1 min-w-0 space-y-1.5">
+              {awards.map(([label, w]) => (
+                <div key={label} className="flex items-center gap-2 text-sm">
+                  <span className="w-20 shrink-0 text-xs text-primary font-semibold">{label}</span>
+                  <span className="font-semibold">{w.name}</span>
+                </div>
+              ))}
+            </div>
+            <SeasonAllLink id={s.id} />
+          </div>
+        )}
+      </div>
+    );
+  })}</>;
+}
+/** 오른쪽 동그라미 [전체 확인]. 결과가 크루에게 아직 닫혀 있으면 나오지 않는다 */
+function SeasonAllLink({ id }: { id: number }) {
+  const q = trpc.rounds.allResults.useQuery({ seasonId: id });
+  if (!q.data?.open) return null;
+  return <Link href={`/awards/${id}`} className="glass-btn flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full text-center text-sm font-black leading-tight">전체<br />확인</Link>;
+}
+
+/** 지난 시즌 전체 확인 (2026-12-24 해이): 챔피언 셋 + 모두의 결과. 버블 없이 다 터뜨린 뒤 화면으로 */
+export function SeasonAwards() {
+  const [, params] = useRoute("/awards/:id");
+  const id = Number(params?.id);
+  const h = trpc.rounds.history.useQuery();
+  useEffect(() => { window.scrollTo(0, 0); }, [id]);
+  const s = h.data?.find(x => x.id === id);
+  const g = trpc.rounds.gifts.useQuery({ seasonId: id, startDate: s?.startDate ?? "" }, { enabled: !!s }).data;
+  const back = <Link href="/awards" className="inline-flex min-h-10 items-center text-sm font-semibold text-primary">‹ 시상식으로</Link>;
+  if (h.isLoading) return <div className="py-20 flex justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+  if (!s) return <div className="py-16 text-center space-y-3"><p className="text-sm">시즌을 찾을 수 없어요.</p>{back}</div>;
+  return (
+    <div className="space-y-2.5">
+      {back}
+      <section className="text-center pb-1">
+        <h1 className="text-2xl md:text-4xl font-semibold break-keep">🏆 {s.name}</h1>
+        <p className="text-xs text-muted-foreground mt-0.5">{md(s.startDate)} ~ {md(s.endDate)}</p>
+      </section>
+      <AwardCard sub="작은 변화를 가장 자주 발견한 크루" title="이게돼 챔피언" gift={g?.itge} desc="" winner={s.byItge[0]?.name ?? "–"} />
+      <AwardCard sub="인증을 가장 많이 한 크루" title="꾸준함 챔피언" gift={g?.total} desc="" winner={s.byTotal[0]?.name ?? "–"} />
+      <AwardCard sub="방장이 선정한 한 명" title="MVP" gift={g?.mvp} desc="" winner={s.mvp[0]?.name ?? "–"} />
+      <AllResults seasonId={id} />
+    </div>
+  );
+}
+
 /** 역대 시상식 막대 (2026-11-22): 기수 · 받은 사람 이름. 누르면 상별로 펼쳐진다 */
 function PastAwards() {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="pt-8 space-y-2">
       <h2 className="text-center text-2xl font-black py-2">👑 역대 수상자 🏆</h2>
+      <AppSeasons open={open} setOpen={setOpen} />
       {PAST_AWARDS.map(s => {
         const names = s.awards.map(a => a.name).join(", ");
         const on = open === s.no;
@@ -119,10 +193,32 @@ function MvpPicker({ seasonId }: { seasonId: number }) {
   );
 }
 
+/** 선물 정하기 (2026-12-24 해이): 시즌마다 방장이 직접. 비워 두면 '선물 ?'로 보인다 */
+function GiftEditor({ seasonId, value }: { seasonId: number; value: { itge: string; total: string; mvp: string } }) {
+  const utils = trpc.useUtils();
+  const [v, setV] = useState(value);
+  const save = trpc.rounds.setGifts.useMutation({ onSuccess: () => { toast.success("선물을 저장했어요"); utils.rounds.gifts.invalidate(); }, onError: () => toast.error("저장하지 못했어요. 다시 눌러 주세요") });
+  return (
+    <details className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3">
+      <summary className="cursor-pointer text-sm font-bold">🎁 선물 정하기 <span className="text-xs font-normal text-muted-foreground">(방장만 보여요)</span></summary>
+      <div className="mt-3 space-y-2">
+        {([["itge", "이게돼 챔피언"], ["total", "꾸준함 챔피언"], ["mvp", "MVP"]] as const).map(([k, l]) => (
+          <label key={k} className="flex items-center gap-2 text-sm"><span className="w-24 shrink-0 text-xs font-semibold text-primary">{l}</span>
+            <input value={v[k]} maxLength={40} placeholder="비워 두면 물음표(?)" onChange={e => setV({ ...v, [k]: e.target.value })} className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm" />
+          </label>
+        ))}
+        <button type="button" disabled={save.isPending} onClick={() => save.mutate({ seasonId, ...v })} className="glass-btn h-11 w-full rounded-xl text-sm font-bold disabled:opacity-40">선물 저장</button>
+      </div>
+    </details>
+  );
+}
+
 export default function Awards() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const q = trpc.rounds.ceremony.useQuery();
+  const cs = q.data?.season;
+  const gift = trpc.rounds.gifts.useQuery({ seasonId: cs?.id ?? 0, startDate: cs?.startDate ?? "" }, { enabled: !!cs?.id && !!cs?.startDate }).data;
   trpc.rounds.allResults.useQuery(); // 버블 결과도 시상식과 같이 미리 불러온다 (2026-12-24: 늦게 떠서 사라진 것처럼 보였음)
   if (q.isLoading) return <div className="py-20 flex justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   const d = q.data;
@@ -147,18 +243,18 @@ export default function Awards() {
         {old && <p className="text-[11px] text-primary mt-0.5">시즌이 끝나면 발표돼요</p>}
       </section>
 
-      <AwardCard sub="작은 변화를 가장 자주 발견한 크루" title="이게돼 챔피언" gift="스무디 15개" winner={!old && !live ? byItge[0]?.name : null}
+      <AwardCard sub="작은 변화를 가장 자주 발견한 크루" title="이게돼 챔피언" gift={gift?.itge} winner={!old && !live ? byItge[0]?.name : null}
         desc="슈퍼루틴 시즌 동안 “이게 돼!” 하고 나를 가장 많이 칭찬한 크루예요. 여러분이 스스로를 계속 칭찬했으면 좋겠어요. 이 상은 그래서 있어요.">
         {live && <Ranks list={byItge} unit="개" emptyText={wait} />}
         {live && byItge.length > 0 && <p className="text-[11px] text-muted-foreground">지금은 이게돼를 쓴 횟수예요. 최종 챔피언은 방장이 글을 보고 정해요.</p>}
       </AwardCard>
 
-      <AwardCard sub="인증을 가장 많이 한 크루" title="꾸준함 챔피언" gift="스무디 3종" winner={!old && !live ? byTotal[0]?.name : null}
+      <AwardCard sub="인증을 가장 많이 한 크루" title="꾸준함 챔피언" gift={gift?.total} winner={!old && !live ? byTotal[0]?.name : null}
         desc="하루도 빠짐없이 나와의 약속을 지킨 크루예요. 꾸준함이 자존감이 되고, 자존감이 인생을 바꿔요.">
         {live && <Ranks list={byTotal} unit="회" emptyText={wait} />}
       </AwardCard>
 
-      <AwardCard sub="방장이 선정한 한 명" title="MVP" gift="네이버페이 1만 원권" winner={!old && !live ? mvp[0]?.name : null}
+      <AwardCard sub="방장이 선정한 한 명" title="MVP" gift={gift?.mvp} winner={!old && !live ? mvp[0]?.name : null}
         desc="숫자로는 다 보이지 않는 따뜻한 응원과 에너지로 우리 방을 밝혀 준 크루에게 드려요.">
         
         {isAdmin && !old && d?.season?.id ? <MvpPicker seasonId={d.season.id} /> : null}
@@ -174,7 +270,8 @@ export default function Awards() {
             </button>
           </div>
         ))}
-      <p className="text-center text-[11px] text-muted-foreground leading-relaxed">슈퍼루틴 시즌 참여자만 받을 수 있어요 · 선물은 시즌마다 달라질 수 있어요. 방장 마음이에요 😊</p>
+      <p className="text-center text-[11px] text-muted-foreground leading-relaxed">슈퍼루틴 시즌 참여자만 받을 수 있어요.<br />다음 시즌 선물과 당첨자 기준은 바뀔 수 있어요 😊</p>
+      {isAdmin && !old && d?.season?.id && gift ? <GiftEditor key={d.season.id} seasonId={d.season.id} value={gift} /> : null}
       </div>
       <AllResults />
       <PastAwards />

@@ -19,7 +19,7 @@ import Shop from "./pages/Shop";
 import Decor from "./pages/Decor";
 import Year from "./pages/Year";
 import Itge from "./pages/Itge";
-import Awards from "./pages/Awards";
+import Awards, { SeasonAwards } from "./pages/Awards";
 import History from "./pages/History";
 import { applyDecor, loadDecor } from "./lib/decor";
 applyDecor(loadDecor());
@@ -74,6 +74,7 @@ function Router() {
           <Route path="/year" component={Year} />
           <Route path="/itge" component={Itge} />
           <Route path="/awards" component={Awards} />
+          <Route path="/awards/:id" component={SeasonAwards} />
           <Route path="/history" component={History} />
           <Route path="/award-apply" component={AwardApply} />
           <Route path="/events" component={Events} />
