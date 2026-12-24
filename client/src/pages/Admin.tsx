@@ -72,7 +72,7 @@ function RoundControl() {
               onClick={async () => { if (await askConfirm(`'${cur.data!.name}'을 '테스트 시즌 (삭제될 예정)'으로 바꿀까요?\n다음 시즌이 시작되면 테스트 시즌으로 저장돼요.`, "바꾸기")) rename.mutate({ name: "테스트 시즌 (삭제될 예정)", shortName: "테스트" }); }}
               className="mt-2 w-full rounded-xl border border-amber-400/60 py-2.5 text-sm font-semibold text-amber-200">🧪 지금 시즌을 '테스트 시즌 (삭제될 예정)'으로 표시</button>
           )}</>
-          : <span className="text-muted-foreground">지금은 테스트 기간이에요. (기록은 남지만 시즌 번호·시상에는 들어가지 않아요)</span>}
+          : <span className="text-muted-foreground">🌿 지금은 쉬어가는 시즌이에요. 크루들이 계속 인증할 수 있고, 번호는 지난 시즌에 이어져요. (끝난 시즌의 상·결과는 그대로)</span>}
       </div>
       <div className="rounded-xl border border-border p-3 space-y-2">
         <div className="text-sm font-semibold">새 시즌 시작</div>

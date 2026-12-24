@@ -321,6 +321,8 @@ export default function Today() {
           </button>
         </div>
       </div>
+      {/* 쉬어가는 시즌 (2026-12-24 해이): 새 시즌 전까지 계속 인증, 번호는 지난 시즌에 이어서 */}
+      {(myCounts.data as any)?.rest && <p className="mb-2 text-center text-xs font-semibold text-primary break-keep">🌿 쉬어가는 시즌 · 번호는 그대로 이어져요</p>}
       {/* 명언·어제 돌아보기 한마디 — 박스 밖 빈 공간에 글자만 */}
       <DailyLines date={date} />
 

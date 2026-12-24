@@ -24,7 +24,11 @@ export default function Dashboard() {
   const tabs = useMemo(() => {
     const ss = (seasonsQ.data ?? []).filter(x => x.startDate >= TEST_SINCE);
     const t = ss.map(x => ({ key: String(x.id), id: x.id as number | null, label: x.shortName || x.name, name: x.name, since: x.startDate, until: x.status === "active" ? today : (x.planEnd ?? today), live: x.status === "active" }));
-    if (!t.some(x => x.live)) t.unshift({ key: "test", id: null, label: "테스트", name: "테스트 기간", since: TEST_SINCE, until: today, live: true });
+    // 쉬어가는 시즌 (2026-12-24): 새 시즌 전까지는 방금 끝난 시즌에 이어서 보여 준다
+    const lastEnded = ss.filter(x => x.status !== "active" && x.startDate <= today && !x.name.startsWith("테스트 시즌")).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+    if (!t.some(x => x.live)) t.unshift(lastEnded
+      ? { key: "rest", id: null, label: "쉬어가기", name: "쉬어가는 시즌", since: lastEnded.startDate, until: today, live: true }
+      : { key: "test", id: null, label: "테스트", name: "테스트 기간", since: TEST_SINCE, until: today, live: true });
     return t;
   }, [seasonsQ.data, today]);
   const [picked, setPicked] = useState<string | null>(null);

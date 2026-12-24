@@ -50,12 +50,20 @@ export async function activeRound() {
   const s = await db.getActiveSeason().catch(() => null);
   return s ?? null;
 }
-/** 번호를 셀 범위: 진행 중 회차가 있으면 시작일부터, 없으면 올해 1월 1일부터 */
-export async function countRange(): Promise<{ since: string; until: string; seasonId: number | null; name: string | null }> {
+/** 쉬어가는 시즌 (2026-12-24 해이): 시즌이 끝나고 새 시즌이 시작되기 전에도 계속 인증하고, 번호는 방금 끝난 시즌에 이어서 센다. 끝난 시즌의 결과·상은 바뀌지 않는다 */
+export const REST_NAME = "쉬어가는 시즌";
+export async function restSince(): Promise<string | null> {
+  const r = await q(sql`SELECT DATE_FORMAT(startDate,'%Y-%m-%d') s FROM seasons WHERE status='ended' AND startDate >= ${APP_RESTART_DATE} AND name NOT LIKE '테스트 시즌%' ORDER BY startDate DESC, id DESC LIMIT 1`);
+  return r[0]?.s ?? null;
+}
+/** 번호를 셀 범위: 진행 중 시즌이 있으면 그 시작일부터, 쉬는 기간이면 방금 끝난 시즌의 시작일부터 */
+export async function countRange(): Promise<{ since: string; until: string; seasonId: number | null; name: string | null; rest?: boolean }> {
   const s = await activeRound();
   const today = kstToday();
   if (s) return { since: String(s.startDate).slice(0, 10), until: today, seasonId: s.id, name: s.name };
-  // 진행 중 회차가 없을 때: 새 앱을 다시 연 날(2026-11-20)부터 센다. (올해 상반기 예전 기록이 섞여 번호가 어긋났던 문제, 2026-11-21)
+  const rest = await restSince();
+  if (rest) return { since: rest, until: today, seasonId: null, name: REST_NAME, rest: true };
+  // 끝난 시즌도 없을 때: 새 앱을 다시 연 날(2026-11-20)부터 센다. (올해 상반기 예전 기록이 섞여 번호가 어긋났던 문제, 2026-11-21)
   return { since: APP_RESTART_DATE, until: today, seasonId: null, name: null };
 }
 
