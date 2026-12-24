@@ -158,7 +158,7 @@ export function ResultList({ rows, boards, fun, seasonId, myId, preview }: { row
       <div className="text-center">
         <h2 className="text-2xl font-black">💜 모두의 결과</h2>
         <p className="mt-1 text-sm text-muted-foreground break-keep">우리 {rows.length}명이 함께 쌓은 기록이에요</p>
-        {preview && <p className="mt-1 text-[11px] text-primary">방장 미리보기 · 크루에게는 결산 뒤에 보여요</p>}
+        {preview && <p className="mt-1 text-[11px] text-primary">방장 미리보기 · 크루에게는 아직 안 보여요</p>}
       </div>
       <div className="grid grid-cols-2 gap-2">
         {([["모두의 인증", sum.total, "회"], ["모두의 이게돼", sum.itge, "개"]] as const).map(([l, n, u]) => (

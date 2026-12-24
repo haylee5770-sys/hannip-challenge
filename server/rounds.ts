@@ -174,9 +174,11 @@ export function startSettleTimer() {
 }
 
 /** 모두의 결과 (2026-12-23 해이): 상 받은 사람만이 아니라 모든 크루의 노력을 한눈에. 체중은 변화만 보내고 실제 몸무게는 보내지 않는다 */
+// 2026-12-24 해이: "일단 보여주지 마, 나한테만 보여줘". 해이가 열라고 하면 true로 바꿔 올린다
+export const CREW_CAN_SEE_RESULTS = false;
 export async function allResults(isAdmin: boolean) {
   const cur = await activeRound();
-  if (cur && !isAdmin) return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
+  if ((cur || !CREW_CAN_SEE_RESULTS) && !isAdmin) return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
   const s = cur ? { id: cur.id, name: cur.name, since: String(cur.startDate).slice(0, 10), lastDay: kstToday() }
     : (await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') since, DATE_FORMAT(endDate,'%Y-%m-%d') lastDay FROM seasons WHERE status='ended' ORDER BY endDate DESC, id DESC LIMIT 1`))[0];
   if (!s || s.since < "2026-11-24") return { open: false as const, preview: false, season: null, rows: [], boards: [], fun: [] };
@@ -229,7 +231,7 @@ export async function allResults(isAdmin: boolean) {
   }).filter(r => r.total + r.itge > 0).sort((a, b) => b.total - a.total || b.itge - a.itge || a.name.localeCompare(b.name));
   const { boards, fun, best } = buildRanks(stats);
   const rows = stats.map(r => ({ userId: r.userId, name: r.name, wake: r.wake, meal: r.meal, smoothie: r.smoothie, water: r.water, exercise: r.exercise, itge: r.itge, total: r.total, weight: r.weight, best: best[r.userId] ?? [] }));
-  return { open: true as const, preview: !!cur, season: { id: Number(s.id), name: String(s.name) }, rows, boards, fun };
+  return { open: true as const, preview: !!cur || !CREW_CAN_SEE_RESULTS, season: { id: Number(s.id), name: String(s.name) }, rows, boards, fun };
 }
 
 export async function history() {
