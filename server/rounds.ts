@@ -163,7 +163,7 @@ export async function ceremony() {
   const ended = await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') s, DATE_FORMAT(endDate,'%Y-%m-%d') e FROM seasons WHERE status='ended' ORDER BY endDate DESC, id DESC LIMIT 1`);
   if (!ended[0]) return { status: "none" as const, season: null, byItge: [], byTotal: [], mvp: [] as any[], participants: 0 };
   const a = await storedAwards(ended[0].id);
-  return { status: "final" as const, season: { id: ended[0].id, name: ended[0].name, startDate: ended[0].s, endDate: ended[0].e }, ...a, participants: 0 };
+  return { status: "final" as const, season: { id: ended[0].id, name: ended[0].name, startDate: ended[0].s, endDate: certUntil({ startDate: ended[0].s, name: ended[0].name }, ended[0].e) }, ...a, participants: 0 };
 }
 
 /** 정해 둔 시각이 되면 저절로 결산 (2026-12-23 해이: 12/24 아침 9시) */
@@ -280,7 +280,7 @@ export async function allResults(isAdmin: boolean, seasonId?: number) {
 
 export async function history() {
   const seasons = await q(sql`SELECT id, name, DATE_FORMAT(startDate,'%Y-%m-%d') s, DATE_FORMAT(endDate,'%Y-%m-%d') e FROM seasons WHERE status='ended' ORDER BY endDate DESC, id DESC`);
-  return Promise.all(seasons.map(async s => ({ id: s.id, name: s.name, startDate: s.s, endDate: s.e, ...(await storedAwards(s.id)) })));
+  return Promise.all(seasons.map(async s => ({ id: s.id, name: s.name, startDate: s.s, endDate: certUntil({ startDate: s.s, name: s.name }, s.e), ...(await storedAwards(s.id)) })));
 }
 
 export async function updateAward(id: number, patch: { name?: string; count?: number }) {
