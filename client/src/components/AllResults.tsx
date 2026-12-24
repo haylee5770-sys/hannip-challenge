@@ -138,15 +138,6 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
             <span className="mt-1 text-[11px] text-muted-foreground">{rest > 0 ? `${rest}개 남음 · 누르면 닫혀요` : last && !lastOpen ? "누르면 마지막 버블이 나와요" : "누르면 닫혀요"}</span>
           </button>
         </div>, document.body)}
-      {/* 마지막 버블은 숨기지 않고 늘 맨 위에. 다 터뜨리면 화면 가운데에도 한 번 더 떠오른다 */}
-      {last && (
-        <div className="flex flex-col items-center gap-1 pt-1">
-          <button type="button" onClick={() => pop(last)} aria-label={`${last.title} 버블 터뜨리기`} className="bb bb-f relative flex h-40 w-40 flex-col items-center justify-center gap-1 rounded-full" style={{ "--h": 82, "--dx": "5px", "--t": "4s", "--d": "0s" } as React.CSSProperties}>
-            <span className="text-4xl">{last.icon}</span><span className="px-4 text-base font-black leading-tight break-keep">{last.title}</span>
-          </button>
-          <p className="text-xs text-muted-foreground">마지막에 톡! 눌러 주세요</p>
-        </div>
-      )}
       {finale && last && <Finale names={last.top.map(t => t.name).sort((a, b) => a.localeCompare(b, "ko"))} onClose={() => setFinale(false)} onRanks={() => { setFinale(false); onDone(); }} />}
       {last && rest === 0 && !lastOpen && !now && near && createPortal(
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
@@ -180,11 +171,19 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
           );
         })}
       </div>
-      {rest === 0 && (!last || lastOpen) ? (
-        <button type="button" onClick={onDone} className="bb-in glass-btn h-12 w-full rounded-2xl text-base font-black">모두의 순위표 보기</button>
-      ) : (
+      {(rest > 0 || (last && !lastOpen)) && (
         <button type="button" onClick={() => { popManySound(rest + (last && !lastOpen ? 1 : 0)); onDone(); }} className="mx-auto block min-h-10 px-4 pt-3 text-xs text-muted-foreground underline underline-offset-4">한 번에 다 터뜨리기</button>
       )}
+      {/* 마지막 버블은 숨기지 않고 늘 맨 밑에 (2026-12-24 해이). 다 터뜨리면 화면 가운데에도 한 번 더 떠오른다 */}
+      {last && (
+        <div className="flex flex-col items-center gap-1 pt-6">
+          <button type="button" onClick={() => pop(last)} aria-label={`${last.title} 버블 터뜨리기`} className="bb bb-f relative flex h-40 w-40 flex-col items-center justify-center gap-1 rounded-full" style={{ "--h": 82, "--dx": "5px", "--t": "4s", "--d": "0s" } as React.CSSProperties}>
+            <span className="text-4xl">{last.icon}</span><span className="px-4 text-base font-black leading-tight break-keep">{last.title}</span>
+          </button>
+          <p className="text-xs text-muted-foreground">마지막에 톡! 눌러 주세요</p>
+        </div>
+      )}
+      {rest === 0 && (!last || lastOpen) && <button type="button" onClick={onDone} className="bb-in glass-btn h-12 w-full rounded-2xl text-base font-black">모두의 순위표 보기</button>}
     </div>
   );
 }
