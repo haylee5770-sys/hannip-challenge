@@ -164,7 +164,7 @@ export async function ranking(since?: string | null) {
 /** 우리 방 순위 (2026-11-23): 앱에 가입(수락)한 크루 전원. 안 산 크루도 0번으로 맨 아래에 */
 export async function crewRanking(since?: string | null) {
   const byUser = await phonesByUser();
-  const users = await q(sql`SELECT id, name FROM users WHERE status = 'approved'`);
+  const users = (await q(sql`SELECT id, name FROM users WHERE status = 'approved'`)).filter(u => !db.isHiddenCrew(Number(u.id)));
   const rows = since
     ? await q(sql`SELECT buyerPhone, recvPhone, orderDate, qty, amount, kind FROM purchases WHERE kind = '구매' AND orderDate >= ${since}`)
     : await q(sql`SELECT buyerPhone, recvPhone, orderDate, qty, amount, kind FROM purchases WHERE kind = '구매'`);

@@ -226,7 +226,16 @@ export async function getUserById(id: number) {
   return result[0];
 }
 
+/** 크루 화면 어디에도 이름이 나오면 안 되는 계정 (2026-12-24 해이). 계정·기록은 그대로, 본인은 앱을 계속 쓴다. 방장 관리자 화면에는 보인다 */
+const HIDDEN_CREW_IDS = new Set([2071023]);
+export const isHiddenCrew = (id: number) => HIDDEN_CREW_IDS.has(id);
+
+/** 크루에게 보여 줄 명단 (숨긴 계정은 빠진다) */
 export async function listApprovedUsers() {
+  return (await listApprovedUsersWithHidden()).filter(u => !isHiddenCrew(u.id));
+}
+
+export async function listApprovedUsersWithHidden() {
   const conn = await db();
   return conn.select().from(users).where(eq(users.status, "approved")).orderBy(asc(users.name));
 }

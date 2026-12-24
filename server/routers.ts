@@ -127,7 +127,7 @@ const membersRouter = router({
     .input(z.object({ name: z.string().min(2).max(20) }))
     .mutation(async ({ ctx, input }) => {
       const r = await rounds.checkNickname(input.name, ctx.user.id);
-      if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: `${r.reason} (${r.similar.join(", ")})` });
+      if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.similar.length ? `${r.reason} (${r.similar.join(", ")})` : r.reason });
       await db.updateUserProfile(ctx.user.id, { name: input.name.trim() });
       return { ok: true };
     }),
@@ -598,9 +598,9 @@ const feedRouter = router({
           weight: reactW,
         },
         comments: {
-          meal: comM,
-          exercise: comE,
-          weight: comW,
+          meal: comM.filter(c => !db.isHiddenCrew(c.userId)),
+          exercise: comE.filter(c => !db.isHiddenCrew(c.userId)),
+          weight: comW.filter(c => !db.isHiddenCrew(c.userId)),
         },
       };
     }),
@@ -1076,7 +1076,7 @@ const seasonsRouter = router({
     if (!active) return { season: null, entries: [] };
     const until = today < active.endDate ? today : active.endDate;
     const map = await computeLeaderboard(active.id, active.startDate, until);
-    const userIds = Array.from(map.keys());
+    const userIds = Array.from(map.keys()).filter(id => !db.isHiddenCrew(id));
     const allUsers = await db.listAllUsers();
     const byId = new Map(allUsers.map(u => [u.id, u]));
     const entries = userIds
@@ -1149,7 +1149,7 @@ const seasonsRouter = router({
 
       // 감량 % 랭킹
       const lossMap = await computeLeaderboard(season.id, season.startDate, season.endDate);
-      const lossEntries = Array.from(lossMap.entries())
+      const lossEntries = Array.from(lossMap.entries()).filter(([uid]) => !db.isHiddenCrew(uid))
         .map(([uid, e]) => {
           const u = byId.get(uid);
           return {
@@ -1165,7 +1165,7 @@ const seasonsRouter = router({
         .sort((a, b) => b.lossPercent - a.lossPercent);
 
       // 인증 카운트 랭킹 (→ 1등 결정 기준)
-      const approved = allUsers.filter(u => u.status === "approved");
+      const approved = allUsers.filter(u => u.status === "approved" && !db.isHiddenCrew(u.id));
       const countEntries = await Promise.all(approved.map(async (u) => {
         const c = await getMyCounts(season.id, u.id, season.startDate, season.endDate);
         return {
@@ -1185,7 +1185,7 @@ const seasonsRouter = router({
 
       // 리포트 (공개된 것과 소감 포함)
       try { await generateSeasonReports(season.id); } catch (e) { console.warn("[generateSeasonReports archiveDetail failed]", e); }
-      const reports = (await db.listSeasonReports(season.id))
+      const reports = (await db.listSeasonReports(season.id)).filter(r => !db.isHiddenCrew(r.userId))
         .map(r => {
           const u = byId.get(r.userId);
           return {
@@ -1230,7 +1230,7 @@ const seasonsRouter = router({
     if (isAdmin && target) revealable = true;
     if (!target) return { season: null, locked: false, entries: [] };
     if (!revealable) return { season: target, locked: true, entries: [] };
-    const parts = await db.listParticipants(target.id);
+    const parts = (await db.listParticipants(target.id)).filter(p => !db.isHiddenCrew(p.userId));
     const allUsers = await db.listAllUsers();
     const byId = new Map(allUsers.map(u => [u.id, u]));
     const entries = await Promise.all(parts.map(async (p) => {
@@ -1473,7 +1473,7 @@ const seasonsRouter = router({
     const allUsers = await db.listAllUsers();
     const byId = new Map(allUsers.map(u => [u.id, u]));
     const entries = reports
-      .filter(r => r.isPublic)
+      .filter(r => r.isPublic && !db.isHiddenCrew(r.userId))
       .map(r => {
         const u = byId.get(r.userId);
         return {
@@ -1827,7 +1827,7 @@ const itgeRouter = router({
     .input(z.object({ date: dateString, content: z.string().min(2).max(3000) }))
     .mutation(async ({ ctx, input }) => rounds.createItge(ctx.user.id, input.date, input.content.trim())),
   mine: approvedProcedure.query(async ({ ctx }) => rounds.listItge(ctx.user.id)),
-  byUser: approvedProcedure.input(z.object({ userId: z.number() })).query(async ({ input }) => rounds.listItge(input.userId)),
+  byUser: approvedProcedure.input(z.object({ userId: z.number() })).query(async ({ ctx, input }) => db.isHiddenCrew(input.userId) && ctx.user.role !== "admin" && ctx.user.id !== input.userId ? [] : rounds.listItge(input.userId)),
   crew: approvedProcedure.query(async () => rounds.itgeCrew()),
 });
 

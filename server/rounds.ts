@@ -352,10 +352,11 @@ const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 export async function checkNickname(name: string, selfId?: number) {
   const n = norm(name);
   if (n.length < 2) return { ok: false, reason: "두 글자 이상 써 주세요.", similar: [] as string[] };
-  const users = await db.listApprovedUsers();
-  const similar = users.filter(u => u.id !== selfId && u.name).map(u => u.name as string)
-    .filter(other => { const o = norm(other); return o === n || o.includes(n) || n.includes(o); });
-  return { ok: similar.length === 0, reason: similar.length ? "이미 쓰는 이름이거나 너무 비슷해요." : "", similar };
+  const users = await db.listApprovedUsersWithHidden();
+  const taken = users.filter(u => u.id !== selfId && u.name)
+    .filter(u => { const o = norm(u.name as string); return o === n || o.includes(n) || n.includes(o); });
+  const similar = taken.filter(u => !db.isHiddenCrew(u.id)).map(u => u.name as string); // 숨긴 계정 이름은 알려 주지 않는다
+  return { ok: taken.length === 0, reason: taken.length ? "이미 쓰는 이름이거나 너무 비슷해요." : "", similar };
 }
 
 

@@ -342,8 +342,8 @@ export async function eventBoard(userId: number) {
 }
 /** 신청한 순서대로 이름 (릴레이) */
 export async function eventApplicants(eventId: number) {
-  const rows = await q(sql`SELECT g.id, u.name, g.createdAt FROM giftRequests g LEFT JOIN users u ON u.id=g.userId WHERE g.kind='event' AND g.refId=${eventId} ORDER BY g.id ASC`);
-  return rows.map((r, i) => ({ no: i + 1, name: r.name ?? "멤버" }));
+  const rows = await q(sql`SELECT g.id, g.userId, u.name, g.createdAt FROM giftRequests g LEFT JOIN users u ON u.id=g.userId WHERE g.kind='event' AND g.refId=${eventId} ORDER BY g.id ASC`);
+  return rows.filter(r => !db.isHiddenCrew(Number(r.userId))).map((r, i) => ({ no: i + 1, name: r.name ?? "멤버" }));
 }
 export async function joinEvent(userId: number, eventId: number) {
   const ev = (await q(sql`SELECT id, title, open FROM openEvents WHERE id=${eventId}`))[0];
