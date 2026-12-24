@@ -96,7 +96,7 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
   const pop = (b: Board) => { if (b === last) { popLastSound(); popEachSound(b.top.length, NAME_GAP, NAME_DELAY); setNow(null); setFinale(true); } else { popSound(); setNow(b); } setPopped(p => (p.includes(b.key) ? p : [...p, b.key])); navigator.vibrate?.(15); };
   const names = (b: Board) => (b.key === "together" ? "우리 모두" : b.top.filter(t => t.rank === 1).map(t => t.name).join(", "));
   const lastOpen = last && popped.includes(last.key);
-  const half = Math.floor(list.length / 8) * 4; // 네 개씩 줄 맞춰 반으로 나누고, 그 사이에 설명 동그라미
+  const half = Math.max(0, Math.ceil((list.length - 4) / 8) * 4); // 위쪽 줄들 · 가운데(설명 동그라미 양옆에 2개씩) · 아래쪽 줄들
   const bubble = (b: Board, i: number) => {
       const open = popped.includes(b.key);
       return (
@@ -142,24 +142,25 @@ function Bubbles({ list, last, onDone }: { list: Board[]; last?: Board; onDone: 
       <p className="text-center text-sm text-muted-foreground break-keep">버블을 톡 눌러 보세요. 1등이 숨어 있어요{rest > 0 && <> · <b className="text-primary">{rest}개</b> 남음</>}</p>
       {/* 2026-12-24 해이: 새 창이 뜨지 않는다. 버블들 한가운데에 동그라미가 늘 있고, 버블을 누르면 그 안의 글만 바뀐다. 버블을 가리지 않게 자기 자리에 있다 */}
       <div className="grid grid-cols-4 gap-x-1 gap-y-2 py-2">{list.slice(0, half).map(bubble)}</div>
-      <div className="flex justify-center py-1">
-        <div aria-live="polite" className="flex h-[264px] w-[264px] flex-col items-center justify-center gap-1 rounded-full border-2 border-primary bg-card px-7 text-center text-foreground [text-wrap:balance]">
+      <div className="relative left-1/2 h-[240px] w-[368px] -translate-x-1/2">
+        {list.slice(half, half + 4).map((b, j) => <div key={b.key} className={cn("absolute", j % 2 ? "right-0" : "left-0", j < 2 ? "top-0" : "bottom-0")}>{bubble(b, half + j * 2)}</div>)}
+        <div aria-live="polite" className="absolute left-1/2 top-1/2 flex h-[226px] w-[226px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-2 border-primary bg-card px-5 text-center text-foreground [text-wrap:balance]">
           {now ? <>
-            <span className="text-2xl leading-none">{now.icon}</span>
-            <span className="text-sm font-bold text-primary break-keep">{now.title}</span>
-            <span className={cn("font-black leading-snug break-keep", names(now).length > 24 ? "text-[13px]" : names(now).length > 9 ? "text-base" : "text-2xl")}>🥇 {names(now)}</span>
-            <span className="text-sm font-bold text-primary">{now.top[0].text}</span>
-            {now.line && <span className={cn("leading-snug break-keep", WHY[now.key] ? "text-xs text-foreground/75" : "text-[13px] font-bold")}>{now.line}</span>}
-            {WHY[now.key] && <span className="text-[13px] font-bold leading-snug break-keep">{WHY[now.key]}</span>}
+            <span className="text-xl leading-none">{now.icon}</span>
+            <span className="text-[13px] font-bold text-primary break-keep">{now.title}</span>
+            <span className={cn("font-black leading-snug break-keep", names(now).length > 24 ? "text-[11px]" : names(now).length > 9 ? "text-[15px]" : "text-xl")}>🥇 {names(now)}</span>
+            <span className="text-[13px] font-bold text-primary">{now.top[0].text}</span>
+            {now.line && <span className={cn("leading-snug break-keep", WHY[now.key] ? "text-[11px] text-foreground/75" : "text-xs font-bold")}>{now.line}</span>}
+            {WHY[now.key] && <span className="text-xs font-bold leading-snug break-keep">{WHY[now.key]}</span>}
           </> : <>
             <span className="text-4xl leading-none">🫧</span>
-            <span className="mt-1 text-lg font-black leading-snug break-keep">버블을 톡 눌러 보세요</span>
-            <span className="text-sm text-muted-foreground break-keep">1등과 뽑은 기준이 여기 나와요</span>
+            <span className="mt-1 text-base font-black leading-snug break-keep">버블을 톡 눌러 보세요</span>
+            <span className="text-xs text-muted-foreground break-keep">1등과 뽑은 기준이 여기 나와요</span>
           </>}
-          {rest === 0 && last && !lastOpen && <span className="text-xs font-bold text-primary">이제 맨 밑의 {last.icon} 버블을 눌러 주세요</span>}
+          {rest === 0 && last && !lastOpen && <span className="text-[11px] font-bold text-primary">맨 밑의 {last.icon} 톡!</span>}
         </div>
       </div>
-      <div className="grid grid-cols-4 gap-x-1 gap-y-2 py-2">{list.slice(half).map((b, i) => bubble(b, i + half))}</div>
+      <div className="grid grid-cols-4 gap-x-1 gap-y-2 py-2">{list.slice(half + 4).map(bubble)}</div>
       {(rest > 0 || (last && !lastOpen)) && (
         <button type="button" onClick={() => { popManySound(rest + (last && !lastOpen ? 1 : 0)); onDone(); }} className="mx-auto block min-h-10 px-4 pt-3 text-xs text-muted-foreground underline underline-offset-4">한 번에 다 터뜨리기</button>
       )}
